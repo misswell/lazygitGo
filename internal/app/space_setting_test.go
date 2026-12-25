@@ -31,9 +31,12 @@ func classicBackdropHarness(t *testing.T, dark bool) (*app, *ui.Tester, *updates
 func isolatedBackdropHarness(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()
 	hidden, live := resourceReadoutHidden.Load(), resourceLive.Load()
+	previousNow := timeNow
+	timeNow = func() int64 { return 1_700_000_000 }
 	t.Cleanup(func() {
 		resourceReadoutHidden.Store(hidden)
 		resourceLive.Store(live)
+		timeNow = previousNow
 	})
 	snapshot := screenshotSnapshot()
 	snapshot.Files = nil
@@ -158,7 +161,7 @@ func TestRainAngleKeepsStraightDownApartFromUnset(t *testing.T) {
 
 func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := classicBackdropHarness(t, true)
+	a, tt := isolatedBackdropHarness(t)
 	a.settings.BackdropEffect = "rain"
 	a.settingsChanged()
 	redraw()
@@ -245,9 +248,6 @@ func TestBackdropEasesInAfterARest(t *testing.T) {
 
 func TestBackdropScenesDrawAndRest(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	previousNow := timeNow
-	timeNow = func() int64 { return 1_700_000_000 }
-	t.Cleanup(func() { timeNow = previousNow })
 	a, tt := isolatedBackdropHarness(t)
 	shot := func(effect string) []byte {
 		a.settings.BackdropEffect = effect
@@ -510,9 +510,6 @@ func TestSnowLiesOnlyOnceItHasFallen(t *testing.T) {
 
 func TestBackdropStaysOutOfLightThemes(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	previousNow := timeNow
-	timeNow = func() int64 { return 1_700_000_000 }
-	t.Cleanup(func() { timeNow = previousNow })
 	for _, effect := range []string{"stars", "rain", "snow", "circuit"} {
 		a, tt := isolatedBackdropHarness(t)
 		// moves reports whether the effect runs, which it does only if drawn.
