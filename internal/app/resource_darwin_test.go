@@ -2,15 +2,37 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"runtime"
-	"runtime/debug"
+	"strings"
 	"testing"
 )
 
 // The status bar's figure comes from the system, not the Go runtime.
 func TestDarwinFootprintIsRead(t *testing.T) {
-	debug.FreeOSMemory()
-	t.Cleanup(debug.FreeOSMemory)
+	const subprocessEnv = "UGITGO_DARWIN_FOOTPRINT_SUBPROCESS"
+	if os.Getenv(subprocessEnv) != "1" {
+		executable, err := os.Executable()
+		if err != nil {
+			t.Fatalf("resolve test executable: %v", err)
+		}
+		cmd := exec.Command(
+			executable,
+			"-test.run=^TestDarwinFootprintIsRead$",
+			"-test.count=1",
+			"-test.v",
+		)
+		cmd.Env = append(os.Environ(), subprocessEnv+"=1")
+		output, runErr := cmd.CombinedOutput()
+		text := "\n" + string(output)
+		ran := strings.Contains(text, "\n=== RUN   TestDarwinFootprintIsRead\n")
+		passed := strings.Contains(text, "\n--- PASS: TestDarwinFootprintIsRead (")
+		if runErr != nil || !ran || !passed {
+			t.Fatalf("footprint subprocess failed: %v (ran=%t, passed=%t)", runErr, ran, passed)
+		}
+		return
+	}
+
 	held := privateMemoryOfSelf()
 	if held < 1<<20 || held > 1<<40 {
 		t.Fatalf("footprint = %d", held)
