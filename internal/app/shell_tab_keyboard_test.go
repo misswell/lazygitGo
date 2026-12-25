@@ -22,117 +22,16 @@ func TestKeyboardUpClimbsToTheToolbarAndTheTabStrip(t *testing.T) {
 			return
 		}
 		rects := a.regionRects()
-		current := a.focusedRegion()
-		rectAt := func(id string) any {
-			if r, ok := rects[id]; ok {
-				return r
-			}
-			return "<missing>"
-		}
-		kindName := func(k buttonKind) string {
-			switch k {
-			case kindButton:
-				return "button"
-			case kindTab:
-				return "tab"
-			case kindInput:
-				return "input"
-			case kindField:
-				return "field"
-			case kindChoice:
-				return "choice"
-			default:
-				return "other"
-			}
-		}
-		labelAt := func(r ui.Rect) string {
-			closeRect := func(x, y ui.Rect) bool {
-				diff := func(a, b float32) float32 {
-					if a > b {
-						return a - b
-					}
-					return b - a
-				}
-				return diff(x.X, y.X) < 0.5 && diff(x.Y, y.Y) < 0.5 &&
-					diff(x.W, y.W) < 0.5 && diff(x.H, y.H) < 0.5
-			}
-			var fallback string
-			for _, info := range tt.AccessAll() {
-				if info.Name == "" || info.Role == ui.RoleGroup {
-					continue
-				}
-				if !closeRect(info.UnclippedBounds, r) && !closeRect(info.Bounds, r) {
-					continue
-				}
-				if info.Focusable {
-					return info.Name
-				}
-				if fallback == "" {
-					fallback = info.Name
-				}
-			}
-			if fallback != "" {
-				return fallback
-			}
-			return "<none>"
-		}
-		emitted := 0
-		logLine := func(format string, args ...any) {
-			if emitted >= 30 {
-				return
-			}
-			t.Logf(format, args...)
-			emitted++
-		}
-		logLine("[KBFAIL] current=%q keyboardFocus=%q lastRegion=%q path=%s",
-			current, a.keyboardFocus, a.regionFocused, strings.Join(path, " -> "))
-		if row, ok := parseRowKey(current); ok && row >= 0 && row < len(a.buttonRows) {
-			span := a.buttonRows[row]
-			parent, parentOK := a.buttonRowParent(row)
-			firstRect, firstLabel := ui.Rect{}, "<none>"
-			if span.first >= 0 && span.first < len(a.buttons) {
-				firstRect = a.rowButtonRect(span.first)
-				if firstRect.W <= 0 || firstRect.H <= 0 {
-					firstRect = a.buttons[span.first].rect
-				}
-				if firstRect.W > 0 && firstRect.H > 0 {
-					firstLabel = labelAt(firstRect)
-				}
-			}
-			logLine("[KBFAIL] row key=%s kind=%s span=[%d..%d] parent=%d(ok=%t)",
-				current, kindName(a.rowKind(row)), span.first, span.last, parent, parentOK)
-			logLine("[KBFAIL] row.rect=%+v visual=%+v",
-				a.buttonRows[row].rect, a.buttonRowVisualRect(span))
-			logLine("[KBFAIL] firstButton index=%d rect=%+v accessibleLabel=%q",
-				span.first, firstRect, firstLabel)
-		} else {
-			logLine("[KBFAIL] region=%q kind=pane rect=%+v", current, rectAt(current))
-		}
-		raw := regionTargetIn(rects, current, 0, -1)
-		final := a.regionTarget(current, 0, -1)
-		logLine("[KBFAIL] up.regionTargetIn=%q rect=%+v", raw, rectAt(raw))
-		logLine("[KBFAIL] up.regionTarget=%q rect=%+v", final, rectAt(final))
-		paneIDs := make([]string, 0, len(rects))
-		for id := range rects {
-			if _, isRow := parseRowKey(id); !isRow {
-				paneIDs = append(paneIDs, id)
-			}
-		}
-		for i := 1; i < len(paneIDs); i++ {
-			for j := i; j > 0 && paneIDs[j] < paneIDs[j-1]; j-- {
-				paneIDs[j], paneIDs[j-1] = paneIDs[j-1], paneIDs[j]
-			}
-		}
-		const maxPaneLines = 20
-		logLine("[KBFAIL] non-row panes=%d", len(paneIDs))
-		for i, id := range paneIDs {
-			if i >= maxPaneLines {
-				logLine("[KBFAIL] ... %d more non-row panes omitted", len(paneIDs)-maxPaneLines)
+		for n, span := range a.buttonRows {
+			if n >= 26 {
 				break
 			}
-			kr, inKeyboardRects := a.keyboardRects[id]
-			logLine("[KBFAIL] pane id=%q rect=%+v frameRegion=%t keyboardRects=%t keyboardRect=%+v",
-				id, rects[id], frameRegions[id], inKeyboardRects, kr)
+			key := rowKey(n)
+			parent, _ := a.buttonRowParent(n)
+			t.Logf("[KBFAIL] row=%s kind=%d span=%d..%d parent=%d rect=%+v visual=%+v up.regionTargetIn=%q up.regionTarget=%q",
+				key, int(a.rowKind(n)), span.first, span.last, parent,
+				span.rect, a.buttonRowVisualRect(span),
+				regionTargetIn(rects, key, 0, -1), a.regionTarget(key, 0, -1))
 		}
 	})
 	a.snapshot.Files = []repository.File{
