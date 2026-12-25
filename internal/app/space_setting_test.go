@@ -25,7 +25,9 @@ func classicBackdropHarness(t *testing.T, dark bool) (*app, *ui.Tester, *updates
 
 // isolatedBackdropHarness omits the live CPU and memory readout from pixel
 // comparisons, whose values depend on the machine and collector outside the
-// backdrop.
+// backdrop. It opens a ready repository with no changed files so the classic
+// workspace and its panel backgrounds are drawn without a diff viewer whose
+// asynchronous highlighting and layout could land between captures.
 func isolatedBackdropHarness(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()
 	hidden, live := resourceReadoutHidden.Load(), resourceLive.Load()
@@ -33,12 +35,38 @@ func isolatedBackdropHarness(t *testing.T) (*app, *ui.Tester) {
 		resourceReadoutHidden.Store(hidden)
 		resourceLive.Store(live)
 	})
-	a, tt, _ := classicBackdropHarness(t, true)
+	snapshot := screenshotSnapshot()
+	snapshot.Files = nil
+	a := newApp(screenshotOpener{snapshot: snapshot})
+	a.settings.Theme = "System"
+	a.workspaceTab = sectionChanges
+	a.path = "/work/project"
+	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
+	tt.SetDark(true)
+	updated := newUpdates()
+	a.update = updated.update
+	openFixture(t, tt)
+	for range 8 {
+		if a.state == stateReady && len(updated.done) == 0 {
+			break
+		}
+		updated.waitForUpdate(t)
+		redraw()
+		tt.Frame()
+	}
+	if a.state != stateReady {
+		t.Fatal("backdrop harness repository did not become ready")
+	}
+	useClassicRegressionLayout(t, a)
+	redraw()
+	tt.Frame()
 	a.settings.HiddenStatusActions = setToolbarActionVisible(
 		a.settings.HiddenStatusActions, statusToolbarActions, "resource-usage", false)
 	a.settingsChanged()
 	redraw()
 	tt.Frame()
+	finishFrames(tt)
 	return a, tt
 }
 
