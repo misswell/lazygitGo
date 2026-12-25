@@ -43,10 +43,11 @@ func (a *app) beginPatchImport() {
 	a.patchPreviewLoading = true
 	a.patchPreview = nil
 	a.patchPreviewError = ""
+	choose := choosePatchPath
 
 	go func() {
 		defer a.recoverBackground()
-		paths, err := choosePatchPath(options)
+		paths, err := choose(options)
 		if err != nil || len(paths) == 0 {
 			a.update(func() {
 				if token != a.patchPreviewToken || generation != a.generation {
