@@ -463,7 +463,7 @@ func historyQuickButton(label, tooltip func() string, active func() bool) ui.Ele
 	button.Children(func() {
 		ui.Text(live(label)).Style(s.SingleLine(true), s.NoShrink(true))
 	})
-	button.Style(s.Padding(3, 6), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+	button.Style(s.Padding(3, 6), s.MinWidth(36), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		restyled(func(t *ui.Theme) s.Attr {
 			if on() {
 				return s.Of(s.Background(t.Accent.Alpha(0.14)), s.BorderWidth(1),

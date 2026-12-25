@@ -131,6 +131,73 @@ func TestButtonRowAboveInReadingOrderWhenUpTargetIsNotAButtonRow(t *testing.T) {
 	}
 }
 
+func TestButtonRowAbovePrefersSamePanelButtonRowOverATab(t *testing.T) {
+	makeApp := func(rects []ui.Rect, kinds []buttonKind, parents, seqs []int) *app {
+		a := &app{rowButtonRects: append([]ui.Rect(nil), rects...)}
+		for index, rect := range rects {
+			a.buttons = append(a.buttons, buttonRec{
+				kind: kinds[index], parent: parents[index], seq: seqs[index],
+			})
+			a.buttonRows = append(a.buttonRows, buttonRow{
+				first: index, last: index, rect: rect, seq: seqs[index],
+			})
+		}
+		return a
+	}
+
+	refresh := ui.Rect{X: 260, Y: 70, W: 96, H: 28}
+	foreign := ui.Rect{X: 80, Y: 90, W: 80, H: 28}
+	field := ui.Rect{X: 260, Y: 100, W: 120, H: 28}
+	rightAction := ui.Rect{X: 460, Y: 84, W: 80, H: 28}
+	collapse := ui.Rect{X: 40, Y: 280, W: 340, H: 32}
+	diffTab := ui.Rect{X: 460, Y: 70, W: 150, H: 35}
+	a := makeApp(
+		[]ui.Rect{refresh, foreign, field, rightAction, collapse, diffTab},
+		[]buttonKind{kindButton, kindButton, kindField, kindButton, kindButton, kindTab},
+		[]int{7, 8, 7, 7, 7, 8},
+		// The right row is closer to the tab, and the refresh row is built
+		// after its source. Neither ordering nor vertical bands decide.
+		[]int{100, 99, 98, 2, 3, 4},
+	)
+	rects := map[string]ui.Rect{
+		"changes": {X: 40, Y: 320, W: 340, H: 400},
+	}
+	for index, rect := range []ui.Rect{refresh, foreign, field, rightAction, collapse, diffTab} {
+		rects[rowKey(index)] = rect
+	}
+	if got := a.buttonRowAboveInReadingOrder(rects, rowKey(4), rowKey(5)); got != rowKey(0) {
+		t.Fatalf("Up from the Changes title row did not prefer the refresh row in its own panel: got %q", got)
+	}
+}
+
+func TestButtonRowAboveUsesCoordinatesInsteadOfBuildOrder(t *testing.T) {
+	makeApp := func(rects []ui.Rect, seqs []int) *app {
+		a := &app{rowButtonRects: append([]ui.Rect(nil), rects...)}
+		for index, rect := range rects {
+			a.buttons = append(a.buttons, buttonRec{
+				kind: kindButton, parent: 7, seq: seqs[index],
+			})
+			a.buttonRows = append(a.buttonRows, buttonRow{
+				first: index, last: index, rect: rect, seq: seqs[index],
+			})
+		}
+		return a
+	}
+
+	nearer := ui.Rect{X: 200, Y: 180, W: 80, H: 26}
+	direct := ui.Rect{X: 220, Y: 140, W: 100, H: 26}
+	source := ui.Rect{X: 100, Y: 300, W: 300, H: 32}
+	a := makeApp([]ui.Rect{nearer, direct, source}, []int{100, 50, 1})
+	rects := map[string]ui.Rect{
+		rowKey(0): nearer,
+		rowKey(1): direct,
+		rowKey(2): source,
+	}
+	if got := a.buttonRowAboveInReadingOrder(rects, rowKey(2), rowKey(1)); got != rowKey(0) {
+		t.Fatalf("Up ignored the closer button row because its build order was later: got %q", got)
+	}
+}
+
 // On every page, the arrow keys reach every region from the page's first
 // pane: no region is an island only Tab or the pointer can get to.
 func TestEveryRegionOfEveryPageIsReachableWithTheArrows(t *testing.T) {

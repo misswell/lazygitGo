@@ -240,12 +240,10 @@ func (a *app) buttonRowVisualRect(span buttonRow) ui.Rect {
 }
 
 // buttonRowAboveInReadingOrder finds the button row above from that continues
-// its reading order before the target the spatial search chose. A straight
-// button-row target keeps the closer-row rule; a sideways tab is skipped for a
-// row that reaches down into its band. A frame stays the target so its controls
-// are not split into separate regions. It keeps a column's stacked rows in
-// order even when a left-aligned row and a right-aligned action row do not
-// overlap horizontally.
+// its reading order before the target the spatial search chose. A button-row
+// target keeps the closer-row rule. A tab target gives way to the closest
+// button row above in the same column and owning group. A frame stays the
+// target so its controls are not split into separate regions.
 func (a *app) buttonRowAboveInReadingOrder(rects map[string]ui.Rect, from, target string) string {
 	fromRow, ok := parseRowKey(from)
 	if !ok || fromRow < 0 || fromRow >= len(a.buttonRows) ||
@@ -253,61 +251,139 @@ func (a *app) buttonRowAboveInReadingOrder(rects map[string]ui.Rect, from, targe
 		return ""
 	}
 	cur, curOK := rects[from]
-	direct, directOK := rects[target]
-	if !curOK || !directOK {
-		return ""
-	}
-	directGap := regionGap(cur, direct, 0, -1)
-	if directGap < -1 {
+	if !curOK {
 		return ""
 	}
 	targetRow, targetIsRow := parseRowKey(target)
 	if !targetIsRow || targetRow < 0 || targetRow >= len(a.buttonRows) {
 		return ""
 	}
-	targetKind := a.rowKind(targetRow)
-	if targetKind != kindButton && targetKind != kindTab {
+	direct, directOK := rects[target]
+	if !directOK {
 		return ""
 	}
-	targetIsButton := targetKind == kindButton
+	targetKind := a.rowKind(targetRow)
+	if targetKind != kindButton {
+		if targetKind != kindTab {
+			return ""
+		}
+		return a.buttonRowAboveForTabTarget(rects, fromRow, cur)
+	}
+	if targetRow == fromRow {
+		return ""
+	}
+	directGap := regionGap(cur, direct, 0, -1)
+	if directGap < -1 {
+		return ""
+	}
 	sourceCenter := cur.X + cur.W/2
 	directAcross := float32(math.MaxFloat32)
 	if directButton := a.rowButtonRect(a.rowButtonNearest(targetRow, sourceCenter)); directButton.W > 0 {
 		directAcross = abs32(directButton.X + directButton.W/2 - sourceCenter)
 	}
-	// A button row directly over this one keeps the existing rule: only a
-	// materially closer row above replaces it. When the ordinary search has
-	// moved sideways to a tab instead, a row that shares this reading column
-	// and reaches down to the target's band is the climb.
-	straightButton := targetIsButton &&
-		direct.X < cur.X+cur.W && cur.X < direct.X+direct.W
-	fromSeq := a.buttonRows[fromRow].seq
-	best, bestSeq := "", -1
+	best, bestGap, bestAcross := "", float32(math.MaxFloat32), float32(math.MaxFloat32)
 	for n, span := range a.buttonRows {
-		if n == fromRow || n == targetRow ||
-			a.rowKind(n) != kindButton || span.seq >= fromSeq {
+		if n == fromRow || n == targetRow || a.rowKind(n) != kindButton {
 			continue
 		}
 		above := a.buttonRowVisualRect(span)
+		if above.W <= 0 || above.H <= 0 {
+			continue
+		}
+		gap := regionGap(cur, above, 0, -1)
+		if gap < -1 || gap >= directGap-4 {
+			continue
+		}
+		candidate := a.rowButtonRect(a.rowButtonNearest(n, sourceCenter))
+		if candidate.W <= 0 || candidate.H <= 0 {
+			continue
+		}
+		across := abs32(candidate.X + candidate.W/2 - sourceCenter)
+		if across > directAcross {
+			continue
+		}
+		id := rowKey(n)
+		if gap < bestGap || gap == bestGap &&
+			(across < bestAcross || across == bestAcross && (best == "" || id < best)) {
+			best, bestGap, bestAcross = id, gap, across
+		}
+	}
+	return best
+}
+
+// buttonRowAboveForTabTarget keeps Up inside a panel when the spatial search
+// chose a tab on the far side. The candidate must be a real button row in the
+// same owning group, above from, and within the column of the pane beneath it.
+func (a *app) buttonRowAboveForTabTarget(rects map[string]ui.Rect, fromRow int, cur ui.Rect) string {
+	fromParent, ok := a.buttonRowParent(fromRow)
+	if !ok {
+		return ""
+	}
+	column, hasColumn := buttonRowColumnBelow(rects, cur)
+	best, bestGap, bestAcross := "", float32(math.MaxFloat32), float32(math.MaxFloat32)
+	for n, span := range a.buttonRows {
+		if n == fromRow || a.rowKind(n) != kindButton {
+			continue
+		}
+		parent, ok := a.buttonRowParent(n)
+		if !ok || parent != fromParent {
+			continue
+		}
+		above := a.buttonRowVisualRect(span)
+		if above.W <= 0 || above.H <= 0 || hasColumn && rectHorizontalOverlap(column, above) <= 0 {
+			continue
+		}
 		gap := regionGap(cur, above, 0, -1)
 		if gap < -1 {
 			continue
 		}
-		if straightButton && gap >= directGap-4 {
-			continue
-		}
-		if !straightButton && above.Y+above.H < direct.Y-1 {
-			continue
-		}
-		candidate := a.rowButtonRect(a.rowButtonNearest(n, sourceCenter))
-		if candidate.W <= 0 || abs32(candidate.X+candidate.W/2-sourceCenter) > directAcross {
-			continue
-		}
-		if span.seq > bestSeq {
-			best, bestSeq = rowKey(n), span.seq
+		across := rectHorizontalGap(cur, above)
+		id := rowKey(n)
+		if gap < bestGap || gap == bestGap &&
+			(across < bestAcross || across == bestAcross && (best == "" || id < best)) {
+			best, bestGap, bestAcross = id, gap, across
 		}
 	}
 	return best
+}
+
+func (a *app) buttonRowParent(n int) (int, bool) {
+	if n < 0 || n >= len(a.buttonRows) {
+		return 0, false
+	}
+	span := a.buttonRows[n]
+	if span.first < 0 || span.first >= len(a.buttons) {
+		return 0, false
+	}
+	return a.buttons[span.first].parent, true
+}
+
+// buttonRowColumnBelow finds the pane directly below a row's column. Its
+// horizontal span keeps rows from the other side of a split out of the climb.
+func buttonRowColumnBelow(rects map[string]ui.Rect, cur ui.Rect) (ui.Rect, bool) {
+	best, bestOverlap, bestID := ui.Rect{}, float32(0), ""
+	for id, r := range rects {
+		if _, isRow := parseRowKey(id); isRow || frameRegions[id] || r.W <= 0 || r.H <= 0 || r.Y < cur.Y {
+			continue
+		}
+		overlap := rectHorizontalOverlap(cur, r)
+		if overlap <= 0 {
+			continue
+		}
+		if overlap > bestOverlap || overlap == bestOverlap &&
+			(bestID == "" || r.Y < best.Y || r.Y == best.Y && id < bestID) {
+			best, bestOverlap, bestID = r, overlap, id
+		}
+	}
+	return best, bestOverlap > 0
+}
+
+func rectHorizontalOverlap(a, b ui.Rect) float32 {
+	return min(a.X+a.W, b.X+b.W) - max(a.X, b.X)
+}
+
+func rectHorizontalGap(a, b ui.Rect) float32 {
+	return max(b.X-(a.X+a.W), a.X-(b.X+b.W), float32(0))
 }
 
 // toolbarAbove is where Up goes with nothing above straight on: the window's

@@ -1223,6 +1223,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	document.loadError = ""
 	document.saveError = ""
 	document.localStampKnown = false
+	read := readWorkingFile
 	go func() {
 		defer a.recoverBackground()
 		// A binary file that is no image is told by its name or its first bytes,
@@ -1238,7 +1239,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 		} else if !isMediaPath(path) && sniffBinaryFile(onDisk) {
 			binary, unread = true, true
 		} else {
-			content, err = readWorkingFile(onDisk)
+			content, err = read(onDisk)
 			stamp = stampLocalFile(content)
 			if !isMediaPath(path) {
 				content, encoding = textencoding.Decode(content)
