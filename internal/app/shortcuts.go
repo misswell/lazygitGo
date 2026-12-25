@@ -446,9 +446,12 @@ func (a *app) pageKeys(bind keyBinder) {
 // New default shortcuts step aside for those keys wherever the action's own
 // page is currently on screen or not.
 func (a *app) keyIsCustomized(mods ui.Modifiers, key ui.Key) bool {
-	for id := range a.settings.KeyBindings {
-		for _, b := range a.keysOf(id) {
-			if b.mods == mods && b.key == key {
+	for id, chords := range a.settings.KeyBindings {
+		if _, known := keyCommandRefByID(id); !known {
+			continue
+		}
+		for _, chord := range chords {
+			if b, err := parseBoundKey(chord); err == nil && b.mods == mods && b.key == key {
 				return true
 			}
 		}
@@ -502,15 +505,17 @@ func (a *app) registerWorkspaceParityKeys(bind keyBinder) {
 		})
 	a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyB, "compare/open-window", cmd+"+Shift+B",
 		tr("Compare refs"), a.openCompare)
-	a.bindParityShortcut(bind, ui.Cmd, ui.KeyI, "global/scheduled-tasks", cmd+"+I",
-		tr("Scheduled tasks"), func() {
-			if a.openUtilityTab == nil {
-				return
-			}
-			a.openUtilityTab("scheduled-tasks", tr("Scheduled tasks"), func(page *app) {
-				page.professionalSchedulePage()
+	if ui.Cmd != ui.Ctrl {
+		a.bindParityShortcut(bind, ui.Cmd, ui.KeyI, "global/scheduled-tasks", cmd+"+I",
+			tr("Scheduled tasks"), func() {
+				if a.openUtilityTab == nil {
+					return
+				}
+				a.openUtilityTab("scheduled-tasks", tr("Scheduled tasks"), func(page *app) {
+					page.professionalSchedulePage()
+				})
 			})
-		})
+	}
 	if a.branchCommandUsesDefaultKey("git/Branches/Rename") {
 		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyR, "branches/rename-command", cmd+"+Shift+R",
 			tr("Rename"), func() {

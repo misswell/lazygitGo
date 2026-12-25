@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -71,6 +72,17 @@ func stubOpenPatchDialog(t *testing.T, dialog *openPatchDialog) {
 	t.Cleanup(func() { choosePatchPath = restore })
 }
 
+func waitForPatchImportSignal(t *testing.T, what string, signal <-chan struct{}) {
+	t.Helper()
+	timer := time.NewTimer(10 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-signal:
+	case <-timer.C:
+		t.Fatalf("timed out waiting for %s", what)
+	}
+}
+
 func importedPatchPreview() repository.PatchPreview {
 	return repository.PatchPreview{
 		Clean:     true,
@@ -98,7 +110,7 @@ func TestPatchImportPreviewsThenAppliesTheSameFile(t *testing.T) {
 	if err := h.tester.Click("Apply patch"); err != nil {
 		t.Fatalf("open patch import: %v", err)
 	}
-	<-dialog.done
+	waitForPatchImportSignal(t, "the native patch picker", dialog.done)
 	if dialog.opts.Title != "Open patch" || dialog.opts.ButtonLabel != "Preview patch" ||
 		dialog.opts.DefaultPath != "/work/project" || dialog.opts.Directory || dialog.opts.Multiple {
 		t.Fatalf("native patch picker options = %+v", dialog.opts)
@@ -160,7 +172,7 @@ func TestConflictedPatchPreviewOnlyDismissesWithoutApplying(t *testing.T) {
 	stubOpenPatchDialog(t, dialog)
 
 	h.tester.Key(ui.Ctrl, ui.KeyI)
-	<-dialog.done
+	waitForPatchImportSignal(t, "Ctrl+I to open the native patch picker", dialog.done)
 	h.waitFor(t, "the conflict diagnostics", func() bool { return h.app.patchPreview != nil })
 	h.refresh()
 	texts := h.tester.Texts()
@@ -197,7 +209,7 @@ func TestCancelingPatchPickerAndPreviewStartsNoApply(t *testing.T) {
 	canceled := &openPatchDialog{done: make(chan struct{})}
 	stubOpenPatchDialog(t, canceled)
 	h.app.beginPatchImport()
-	<-canceled.done
+	waitForPatchImportSignal(t, "the canceled native patch picker", canceled.done)
 	h.settle(t)
 	if h.app.patchPreviewOpen || calls.has("preview-patch-file:") {
 		t.Fatalf("canceling the native picker left preview state: %+v", h.app.patchPreview)
@@ -222,8 +234,8 @@ func TestDiscardingPreviewInvalidatesAnOverdueResult(t *testing.T) {
 	dialog := &openPatchDialog{path: path, done: make(chan struct{})}
 	stubOpenPatchDialog(t, dialog)
 	h.app.beginPatchImport()
-	<-dialog.done
-	<-started
+	waitForPatchImportSignal(t, "the native patch picker", dialog.done)
+	waitForPatchImportSignal(t, "the blocking patch preview to start", started)
 	if !h.app.patchPreviewLoading {
 		t.Fatal("slow preview is not marked as loading")
 	}
@@ -259,7 +271,7 @@ func TestPatchPreviewOperationalErrorStaysDismissible(t *testing.T) {
 	dialog := &openPatchDialog{path: path, done: make(chan struct{})}
 	stubOpenPatchDialog(t, dialog)
 	h.app.beginPatchImport()
-	<-dialog.done
+	waitForPatchImportSignal(t, "the native patch picker", dialog.done)
 	h.waitFor(t, "the picker error", func() bool { return h.app.patchPreviewError != "" })
 	h.refresh()
 	if !slices.Contains(h.tester.Texts(), "Could not preview patch") {

@@ -661,6 +661,7 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 		// secondary metadata folds away before it can push the hash out of
 		// a narrow pane.
 		a.commitSubjectText(commit, row, s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		jjCommitMarks(commit, commitMetaStyle(row), row.Selected)
 		ui.Show(live(func() bool {
 			width := size.Get().Width
 			return width == 0 || width >= 430

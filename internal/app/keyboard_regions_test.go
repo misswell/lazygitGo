@@ -79,6 +79,58 @@ func TestRegionTargetRule(t *testing.T) {
 	}
 }
 
+func TestButtonRowAboveInReadingOrderWhenUpTargetIsNotAButtonRow(t *testing.T) {
+	makeApp := func(rects []ui.Rect, kinds []buttonKind) *app {
+		a := &app{rowButtonRects: append([]ui.Rect(nil), rects...)}
+		for index, rect := range rects {
+			a.buttons = append(a.buttons, buttonRec{kind: kinds[index]})
+			a.buttonRows = append(a.buttonRows, buttonRow{
+				first: index, last: index, rect: rect, seq: index + 1,
+			})
+		}
+		return a
+	}
+
+	pageHeader := ui.Rect{X: 560, Y: 108, W: 72, H: 26}
+	diffTab := ui.Rect{X: 760, Y: 104, W: 140, H: 35}
+	sourceRow := ui.Rect{X: 40, Y: 320, W: 760, H: 32}
+	a := makeApp([]ui.Rect{pageHeader, diffTab, sourceRow},
+		[]buttonKind{kindButton, kindTab, kindButton})
+	rects := map[string]ui.Rect{
+		rowKey(0): pageHeader,
+		rowKey(1): diffTab,
+		rowKey(2): sourceRow,
+	}
+	if got := a.buttonRowAboveInReadingOrder(rects, rowKey(2), rowKey(1)); got != rowKey(0) {
+		t.Fatalf("Up aimed at a diff tab stayed there instead of the header row: got %q", got)
+	}
+
+	headerButton := ui.Rect{X: 700, Y: 110, W: 64, H: 26}
+	a = makeApp([]ui.Rect{headerButton, sourceRow},
+		[]buttonKind{kindButton, kindButton})
+	rects = map[string]ui.Rect{
+		"toolbar": {X: 0, Y: 45, W: 1280, H: 56},
+		rowKey(0): headerButton,
+		rowKey(1): sourceRow,
+	}
+	if got := a.buttonRowAboveInReadingOrder(rects, rowKey(1), "toolbar"); got != "" {
+		t.Fatalf("Up replaced the toolbar frame with a row inside or above it: got %q", got)
+	}
+
+	higherButton := ui.Rect{X: 480, Y: 210, W: 72, H: 26}
+	directButton := ui.Rect{X: 500, Y: 230, W: 100, H: 26}
+	a = makeApp([]ui.Rect{higherButton, directButton, sourceRow},
+		[]buttonKind{kindButton, kindButton, kindButton})
+	rects = map[string]ui.Rect{
+		rowKey(0): higherButton,
+		rowKey(1): directButton,
+		rowKey(2): sourceRow,
+	}
+	if got := a.buttonRowAboveInReadingOrder(rects, rowKey(2), rowKey(1)); got != "" {
+		t.Fatalf("Up replaced a straight button-row target with a farther row: got %q", got)
+	}
+}
+
 // On every page, the arrow keys reach every region from the page's first
 // pane: no region is an island only Tab or the pointer can get to.
 func TestEveryRegionOfEveryPageIsReachableWithTheArrows(t *testing.T) {

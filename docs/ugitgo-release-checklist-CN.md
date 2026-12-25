@@ -65,3 +65,14 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 | 专业布局打开变更或改变主题 | 1864 × 1050 整窗内待提交标题约 y470，UGit Dark 已选行背景 #3c3c3c，手动分隔条与其他主题不受影响。TestParityProfessionalChanges 系列 | 检查高分屏和小窗口下的颜色及可读性 |
 
 第 35 轮编译、MyGo vet 和 22 项专项验收通过，覆盖分支搜索、快捷键、完整框架的分栏坐标与颜色、共享样式和翻译。第 30 轮的内存及背景三项检查各执行三次，均通过。最终全量结果和签名包检查另随版本记录。
+
+## 六、跨平台回归
+
+候选 `9f0ee1a2` 的 macOS 本地全量通过。签名包内按 ⌘B 搜索并检出 feature/demo，已从隔离仓库的 reflog 核验。GitHub Actions 运行 51808178968 暴露出以下平台差异，因此保留该候选的草稿。
+
+| 触发条件 | 验证入口与预期行为 |
+| --- | --- |
+| 非 macOS 上 Cmd 与 Ctrl 重合 | TestConflictedPatchPreviewOnlyDismissesWithoutApplying、TestParityScheduleHomeAndShortcutEntry、TestParityBranchSwitchRelativeTimeAndUserBinding。Ctrl+I 保留补丁导入，冲突不可应用，自定义快捷键优先 |
+| 变更树上移或从点击切回键盘 | TestKeyboardChangesHeaderButtonsAreReachable、TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus、TestKeyboardMovedFocusRingsTheButtonAfterAClick、TestKeyboardUpClimbsToTheToolbarAndTheTabStrip。焦点应经过变更工具栏再到仓库工具栏和页签 |
+| 历史搜索已生效且清除按钮出现 | TestHistoryFilterNarrowsTheCommitList、TestCommitHeaderClearsEveryFilter。历史菜单仍可打开高级筛选、清空条件，详情菜单与列表菜单各自可定位 |
+| jj 0.48.0 的工作副本和分叉变更 | TestJJRepositoryOpensWithJJHistory、TestJJMergeAndDivergentInWindow。历史列表显示 Working copy 和 Divergent，未安装 jj 的环境不能代替此项集成验收 |

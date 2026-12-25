@@ -58,6 +58,7 @@ func (a *app) classicHistoryRow(commit repository.Commit, row ui.ListRow, compac
 		if compact {
 			// One line: the subject, then who, at the right.
 			a.commitSubjectText(commit, row, s.Grow(1))
+			jjCommitMarks(commit, commitMetaStyle(row), row.Selected)
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 			ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.Width(130), s.NoShrink(true))
 			return

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -348,21 +349,32 @@ func TestParityScheduleHomeAndShortcutEntry(t *testing.T) {
 		}
 		shortcutCalls++
 	}
+	restoreChoosePatchPath := choosePatchPath
+	choosePatchPath = func(mygo.OpenDialogOptions) ([]string, error) { return nil, nil }
+	t.Cleanup(func() { choosePatchPath = restoreChoosePatchPath })
 	h.refresh()
-	h.tester.Key(ui.Cmd, ui.KeyI)
+	shortcut := boundKey{ui.Cmd, ui.KeyI}
+	h.tester.Key(shortcut.mods, shortcut.key)
 	h.refresh()
-	if shortcutCalls != 1 {
-		t.Fatalf("Cmd+I opened scheduled tasks %d times, want 1", shortcutCalls)
+	wantShortcutCalls := 0
+	if ui.Cmd != ui.Ctrl {
+		wantShortcutCalls = 1
+	}
+	if shortcutCalls != wantShortcutCalls {
+		t.Fatalf("Cmd+I opened scheduled tasks %d times, want %d", shortcutCalls, wantShortcutCalls)
 	}
 
 	custom := menuTestApp(t)
 	customCalls := 0
 	custom.app.openUtilityTab = func(string, string, func(*app)) { customCalls++ }
 	custom.app.settings.KeyBindings = map[string][]string{
-		"global/whitespace": {keyChordText(boundKey{ui.Cmd, ui.KeyI})},
+		"global/whitespace": {keyChordText(shortcut)},
 	}
 	custom.refresh()
-	custom.tester.Key(ui.Cmd, ui.KeyI)
+	if !custom.app.keyIsCustomized(shortcut.mods, shortcut.key) {
+		t.Fatal("customized Cmd+I binding was not recognized")
+	}
+	custom.tester.Key(shortcut.mods, shortcut.key)
 	custom.refresh()
 	if customCalls != 0 {
 		t.Fatal("Cmd+I replaced a customized global shortcut")

@@ -132,7 +132,7 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 			a.commitActionBar(commit, true)
 			a.historyHighlightButton()
 			a.historySortButton()
-			more := toolbarTextButton("More history actions", "Actions", "More history actions", nil, chevronDownIcon)
+			more := toolbarTextButton("Commit actions", "Actions", "Commit actions", nil, chevronDownIcon)
 			more.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 				a.commitRowMenuWithHistory(m, commit, currentServices(), true)
 			}))

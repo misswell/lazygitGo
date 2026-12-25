@@ -239,16 +239,17 @@ func (a *app) buttonRowVisualRect(span buttonRow) ui.Rect {
 	return r
 }
 
-// buttonRowAboveInReadingOrder finds a button row nearer vertically than the
-// target the spatial search chose, among rows built before from. It keeps a
-// column's stacked rows in order even when a left-aligned row and a right-aligned
-// action row do not overlap horizontally.
+// buttonRowAboveInReadingOrder finds the button row above from that continues
+// its reading order before the target the spatial search chose. A straight
+// button-row target keeps the closer-row rule; a sideways tab is skipped for a
+// row that reaches down into its band. A frame stays the target so its controls
+// are not split into separate regions. It keeps a column's stacked rows in
+// order even when a left-aligned row and a right-aligned action row do not
+// overlap horizontally.
 func (a *app) buttonRowAboveInReadingOrder(rects map[string]ui.Rect, from, target string) string {
 	fromRow, ok := parseRowKey(from)
-	targetRow, targetOK := parseRowKey(target)
-	if !ok || !targetOK || fromRow < 0 || fromRow >= len(a.buttonRows) ||
-		targetRow < 0 || targetRow >= len(a.buttonRows) ||
-		a.rowKind(fromRow) != kindButton || a.rowKind(targetRow) != kindButton {
+	if !ok || fromRow < 0 || fromRow >= len(a.buttonRows) ||
+		a.rowKind(fromRow) != kindButton {
 		return ""
 	}
 	cur, curOK := rects[from]
@@ -260,20 +261,42 @@ func (a *app) buttonRowAboveInReadingOrder(rects map[string]ui.Rect, from, targe
 	if directGap < -1 {
 		return ""
 	}
+	targetRow, targetIsRow := parseRowKey(target)
+	if !targetIsRow || targetRow < 0 || targetRow >= len(a.buttonRows) {
+		return ""
+	}
+	targetKind := a.rowKind(targetRow)
+	if targetKind != kindButton && targetKind != kindTab {
+		return ""
+	}
+	targetIsButton := targetKind == kindButton
 	sourceCenter := cur.X + cur.W/2
-	directButton := a.rowButtonRect(a.rowButtonNearest(targetRow, sourceCenter))
 	directAcross := float32(math.MaxFloat32)
-	if directButton.W > 0 {
+	if directButton := a.rowButtonRect(a.rowButtonNearest(targetRow, sourceCenter)); directButton.W > 0 {
 		directAcross = abs32(directButton.X + directButton.W/2 - sourceCenter)
 	}
+	// A button row directly over this one keeps the existing rule: only a
+	// materially closer row above replaces it. When the ordinary search has
+	// moved sideways to a tab instead, a row that shares this reading column
+	// and reaches down to the target's band is the climb.
+	straightButton := targetIsButton &&
+		direct.X < cur.X+cur.W && cur.X < direct.X+direct.W
 	fromSeq := a.buttonRows[fromRow].seq
 	best, bestSeq := "", -1
 	for n, span := range a.buttonRows {
-		if n == fromRow || a.rowKind(n) != kindButton || span.seq >= fromSeq {
+		if n == fromRow || n == targetRow ||
+			a.rowKind(n) != kindButton || span.seq >= fromSeq {
 			continue
 		}
-		gap := regionGap(cur, a.buttonRowVisualRect(span), 0, -1)
-		if gap < -1 || gap >= directGap-4 {
+		above := a.buttonRowVisualRect(span)
+		gap := regionGap(cur, above, 0, -1)
+		if gap < -1 {
+			continue
+		}
+		if straightButton && gap >= directGap-4 {
+			continue
+		}
+		if !straightButton && above.Y+above.H < direct.Y-1 {
 			continue
 		}
 		candidate := a.rowButtonRect(a.rowButtonNearest(n, sourceCenter))

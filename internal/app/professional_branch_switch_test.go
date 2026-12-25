@@ -327,13 +327,17 @@ func TestParityBranchSwitchRelativeTimeAndUserBinding(t *testing.T) {
 	h.tester.Key(0, ui.KeyEscape)
 	h.refresh()
 
+	customKey := boundKey{ui.Cmd, ui.KeyB}
 	a.settings.KeyBindings = map[string][]string{
-		"global/whitespace": {keyChordText(boundKey{ui.Cmd, ui.KeyB})},
+		"global/whitespace": {keyChordText(customKey)},
 	}
 	a.setWorkspaceTab(sectionHistory)
 	h.refresh()
 	h.settle(t)
-	h.tester.Key(ui.Cmd, ui.KeyB)
+	if !a.keyIsCustomized(customKey.mods, customKey.key) {
+		t.Fatal("customized Cmd+B binding was not recognized")
+	}
+	h.tester.Key(customKey.mods, customKey.key)
 	h.refresh()
 	if a.professionalBranchSwitch.open {
 		t.Fatal("the default Cmd+B branch shortcut overrode the user's binding")

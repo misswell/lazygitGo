@@ -274,7 +274,7 @@ func (a *app) historyQuickSearchField() {
 	query := &a.historyFilter
 	input := searchField(bind(&query.draft.Query)).Placeholder(tr("Search messages or commit hashes"))
 	input.OnSubmit(handler(a.applyHistoryQuickFilter))
-	recordedField(input.Element).Label(tr("Search commits")).Style(s.Grow(1), s.MinWidth(90))
+	recordedField(input.Element).Label(tr("Search commits")).Style(s.Grow(1), s.MinWidth(40))
 	ui.Show(live(func() bool { return strings.TrimSpace(query.draft.Query) != "" }), func() {
 		flatIconButton("Clear search", "Clear the commit search", closeIcon, 13, 3, nil, func() {
 			query.draft.Query = ""
@@ -463,7 +463,7 @@ func historyQuickButton(label, tooltip func() string, active func() bool) ui.Ele
 	button.Children(func() {
 		ui.Text(live(label)).Style(s.SingleLine(true), s.NoShrink(true))
 	})
-	button.Style(s.Padding(3, 8), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+	button.Style(s.Padding(3, 6), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		restyled(func(t *ui.Theme) s.Attr {
 			if on() {
 				return s.Of(s.Background(t.Accent.Alpha(0.14)), s.BorderWidth(1),
