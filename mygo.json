@@ -1,14 +1,10 @@
 {
-  "name": "lazygitGo",
-  "slug": "lazygitgo",
-  "identifier": "dev.lazygitgo.desktop",
-  "version": "1.52.0",
+  "name": "ugitgo",
+  "slug": "ugitgo",
+  "identifier": "dev.misswell.ugitgo",
+  "version": "0.1.0",
   "main": "./cmd/lazygitGo",
   "out": "build",
-  "updates": {
-    "publicKey": "1rrogZ62wSzE01n1qmMjC5ZWdTf18oXbVz34aN/zShw=",
-    "github": "FleetingEcho/lazygitGo"
-  },
   "macos": {
     "infoPlist": {
       "CFBundleDocumentTypes": [
@@ -25,8 +21,8 @@
   },
   "windows": {
     "installerInclude": "packaging/windows/installer.nsh",
-    "displayName": "lazygitGo",
-    "installDirName": "lazygitGo"
+    "displayName": "ugitgo",
+    "installDirName": "ugitgo"
   },
   "linux": {
     "depends": [
@@ -34,7 +30,7 @@
       "pkexec | policykit-1"
     ],
     "webview": false,
-    "command": "lazygitgo",
+    "command": "ugitgo",
     "formats": [
       "deb"
     ]

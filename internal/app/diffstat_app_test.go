@@ -77,6 +77,11 @@ func TestUnstageAllRefreshesTrackedLineCounts(t *testing.T) {
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
 	h.settle(t)
+	a.professionalPendingEnterIndexMode()
+	if !a.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
+	h.refresh()
 	h.waitFor(t, "the staged file's statistics", func() bool {
 		return len(a.snapshot.Files) == 1 && a.snapshot.Files[0].Staged &&
 			a.snapshot.Files[0].LinesAdded == 2 && a.snapshot.Files[0].LinesDeleted == 1
@@ -144,6 +149,11 @@ func TestPartialStageRefreshesRemainingUnstagedLineCounts(t *testing.T) {
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
 	h.settle(t)
+	a.professionalPendingEnterIndexMode()
+	if !a.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
+	h.refresh()
 	h.waitFor(t, "the original unstaged diff", func() bool {
 		return a.diffState != nil && !a.diffLoading && len(a.snapshot.Files) == 1 &&
 			a.snapshot.Files[0].LinesAdded == 3 && a.snapshot.Files[0].LinesDeleted == 1

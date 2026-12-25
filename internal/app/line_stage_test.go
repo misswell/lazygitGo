@@ -407,13 +407,13 @@ func TestClickingLineNumbersAutomaticallyEntersMultipleSelection(t *testing.T) {
 	}
 	click := func(line int) {
 		t.Helper()
-		diff, ok := h.tester.Find("Diff")
+		side, ok := h.tester.Find("New text")
 		if !ok {
-			t.Fatal("the diff is missing")
+			t.Fatal("the new side of the diff is missing")
 		}
 		state := h.app.diffState
 		top := state.LineTop(editor.DiffNew, line)
-		h.tester.ClickAt(ui.Point{X: diff.X + 20, Y: diff.Y + float32(top-state.ScrollY()) + 4})
+		h.tester.ClickAt(ui.Point{X: side.X + 20, Y: side.Y + float32(top-state.ScrollY()) + 4})
 		h.tester.Frame()
 	}
 	click(1)

@@ -304,6 +304,13 @@ func (a *app) selectStashFileRow(row int) {
 	a.stashDiffError = ""
 }
 
+// stashPaneVisible reports whether the saved-work panes are on screen, either
+// on the Stash page or in the Changes page's right-hand Ctrl+H overlay.
+func (a *app) stashPaneVisible() bool {
+	return a.workspaceTab == sectionStash ||
+		(a.workspaceTab == sectionChanges && !a.jjMode() && a.professionalChangesStashOpen)
+}
+
 // requestStashDetails lists the files a stash saved, unless the pane already
 // holds them. It is asked for while the pane draws, so a read an action
 // dropped, or a newer stash replaced, starts again on the next frame.
@@ -345,7 +352,7 @@ func (a *app) requestStashDetails(stash repository.Stash) {
 				}
 				a.stashFilesHash = ""
 				a.stashFilesLoading = false
-				return a.workspaceTab == sectionStash
+				return a.stashPaneVisible()
 			}
 			if a.stashFilesHash != key {
 				return false
@@ -353,16 +360,16 @@ func (a *app) requestStashDetails(stash repository.Stash) {
 			a.stashFilesLoading = false
 			if err != nil {
 				a.stashFilesError = safeError(err)
-				return a.workspaceTab == sectionStash
+				return a.stashPaneVisible()
 			}
 			a.stashFiles = files
 			if len(files) == 0 {
 				a.selectedStashFileRow = -1
 				a.selectedStashFile = -1
-				return a.workspaceTab == sectionStash
+				return a.stashPaneVisible()
 			}
 			a.selectedStashFile = 0
-			return a.workspaceTab == sectionStash
+			return a.stashPaneVisible()
 		})
 	}()
 }
@@ -419,7 +426,7 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 				a.stashDiffPath = ""
 				a.stashDiffPatch = ""
 				a.stashDiffLoading = false
-				return a.workspaceTab == sectionStash
+				return a.stashPaneVisible()
 			}
 			if a.stashDiffHash != key || a.stashDiffPath != file.Path ||
 				a.stashDiffOptions != options {
@@ -428,13 +435,13 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 			a.stashDiffLoading = false
 			if err != nil {
 				a.stashDiffError = safeError(err)
-				return a.workspaceTab == sectionStash
+				return a.stashPaneVisible()
 			}
 			a.showWholeFileResult(state, used, tooLarge)
 			a.stashDiffPatch = diff.Patch
 			a.stashDiffState = state
 			a.stashDiffMedia = media
-			return a.workspaceTab == sectionStash
+			return a.stashPaneVisible()
 		})
 	}()
 }
@@ -780,41 +787,47 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 }
 
 func (a *app) stashDetailPane() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+		a.stashDetailContent("Select saved work")
+	})
+}
+
+// stashDetailContent is the shared saved-work detail body, used by the Stash
+// page and by the Changes page's right-hand stash overlay.
+func (a *app) stashDetailContent(emptyLabel string) {
 	chosen := func() (repository.Stash, bool) {
 		if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) {
 			return repository.Stash{}, false
 		}
 		return a.snapshot.Stashes[a.selectedStash], true
 	}
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
-		// The saved work is a commit, so it reads as one: the same title, hash,
-		// author, message, and files with their diff.
-		a.commitDetailBody(func() (repository.Commit, bool) {
-			stash, ok := chosen()
-			if !ok {
-				return repository.Commit{}, false
+	// The saved work is a commit, so it reads as one: the same title, hash,
+	// author, message, and files with their diff.
+	a.commitDetailBody(func() (repository.Commit, bool) {
+		stash, ok := chosen()
+		if !ok {
+			return repository.Commit{}, false
+		}
+		return stashCommit(stash), true
+	}, emptyLabel, func(repository.Commit) {
+		busy := func() bool { return a.actionBusy }
+		iconButton("Rename", "Rename this saved work", editIcon, busy, func() {
+			if stash, ok := chosen(); ok {
+				a.openStashRename(stash)
 			}
-			return stashCommit(stash), true
-		}, "Select saved work", func(repository.Commit) {
-			busy := func() bool { return a.actionBusy }
-			iconButton("Rename", "Rename this saved work", editIcon, busy, func() {
-				if stash, ok := chosen(); ok {
-					a.openStashRename(stash)
-				}
-			})
-			iconButton("Apply", "Apply this saved work and keep it", cherryPickIcon, busy, func() {
-				if stash, ok := chosen(); ok {
-					a.applyStash(stash)
-				}
-			})
-			iconButton("Pop", "Apply this saved work and remove it", arrowUpIcon, busy, func() {
-				a.confirmStashMutation(true)
-			})
-			iconButton("Drop", "Discard this saved work", undoIcon, busy, func() {
-				a.confirmStashMutation(false)
-			})
-		}, a.stashDetailViewState())
-	})
+		})
+		iconButton("Apply", "Apply this saved work and keep it", cherryPickIcon, busy, func() {
+			if stash, ok := chosen(); ok {
+				a.applyStash(stash)
+			}
+		})
+		iconButton("Pop", "Apply this saved work and remove it", arrowUpIcon, busy, func() {
+			a.confirmStashMutation(true)
+		})
+		iconButton("Drop", "Discard this saved work", undoIcon, busy, func() {
+			a.confirmStashMutation(false)
+		})
+	}, a.stashDetailViewState())
 }
 
 // stashCommit presents saved work as the commit Git stores it as, so it can be
@@ -850,7 +863,7 @@ func (a *app) stashDetailViewState() commitDetailViewState {
 		scope:   fileTreeStashScope,
 		message: &a.stashDetailMessage,
 		requestMessage: func(commit repository.Commit) {
-			a.requestCommitMessage(&a.stashDetailMessage, commit, func() bool { return a.workspaceTab == sectionStash })
+			a.requestCommitMessage(&a.stashDetailMessage, commit, a.stashPaneVisible)
 		},
 		filesHash: &a.stashFilesHash, filesLoading: &a.stashFilesLoading, filesError: &a.stashFilesError,
 		files: &a.stashFiles, fileRows: &a.stashFileRows, fileList: &a.stashFileList,

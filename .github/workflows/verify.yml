@@ -27,6 +27,9 @@ jobs:
           git --version
       - name: Check Go formatting
         run: test -z "$(gofmt -l cmd internal)"
+      - name: Verify release tag matches mygo.json
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version mygo.json)"
       - name: Vet Go and MyGo UI lifetimes
         run: go tool mygo vet .
 
@@ -150,15 +153,15 @@ jobs:
           - name: Linux
             os: ubuntu-latest
             platform: linux/amd64
-            executable: build/linux-amd64/lazygitgo
+            executable: build/linux-amd64/ugitgo
           - name: macOS
             os: macos-latest
             platform: darwin/arm64,darwin/amd64
-            executable: build/darwin-arm64/lazygitGo.app/Contents/MacOS/lazygitGo
+            executable: build/darwin-arm64/ugitgo.app/Contents/MacOS/ugitgo
           - name: Windows
             os: windows-latest
             platform: windows/amd64
-            executable: build/windows-amd64/lazygitGo.exe
+            executable: build/windows-amd64/ugitgo.exe
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -185,22 +188,22 @@ jobs:
       - name: Verify Debian package identity
         if: matrix.name == 'Linux'
         run: |
-          deb="build/linux-amd64/lazygitgo_$(jq -r .version mygo.json)_amd64.deb"
-          test "$(dpkg-deb -f "$deb" Package)" = lazygitgo
+          deb="build/linux-amd64/ugitgo_$(jq -r .version mygo.json)_amd64.deb"
+          test "$(dpkg-deb -f "$deb" Package)" = ugitgo
           test "$(dpkg-deb -f "$deb" Version)" = "$(jq -r .version mygo.json)"
           dpkg-deb --fsys-tarfile "$deb" | tar -tf - > build/debian-files
-          grep -Fx './usr/bin/lazygitgo' build/debian-files
-          grep -Fx 'Name=lazygitGo' build/linux-amd64/lazygitgo.desktop
+          grep -Fx './usr/bin/ugitgo' build/debian-files
+          grep -Fx 'Name=ugitgo' build/linux-amd64/ugitgo.desktop
       - name: Verify macOS bundle identity
         if: matrix.name == 'macOS'
         run: |
-          plist=build/darwin-arm64/lazygitGo.app/Contents/Info.plist
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.lazygitgo.desktop
+          plist=build/darwin-arm64/ugitgo.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.misswell.ugitgo
       - name: Verify Windows product identity
         if: matrix.name == 'Windows'
         shell: pwsh
         run: |
-          $exe = Get-Item build/windows-amd64/lazygitGo.exe
-          if ($exe.VersionInfo.ProductName -cne 'lazygitGo') {
+          $exe = Get-Item build/windows-amd64/ugitgo.exe
+          if ($exe.VersionInfo.ProductName -cne 'ugitgo') {
             throw 'Unexpected Windows product name'
           }

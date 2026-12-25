@@ -24,8 +24,8 @@ func fakeCLIBundle(t *testing.T) (bundle, launcher, command string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle = filepath.Join(root, "Apps", "Some Where", "lazygitGo.app")
-	exe := filepath.Join(bundle, "Contents", "MacOS", "lazygitGo")
+	bundle = filepath.Join(root, "Apps", "Some Where", "ugitgo.app")
+	exe := filepath.Join(bundle, "Contents", "MacOS", "ugitgo")
 	launcher = filepath.Join(bundle, "Contents", "Resources", "lazygitgo")
 	for _, dir := range []string{filepath.Dir(exe), filepath.Dir(launcher), filepath.Join(root, "bin")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -46,7 +46,7 @@ func fakeCLIBundle(t *testing.T) (bundle, launcher, command string) {
 	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	command = filepath.Join(root, "bin", "lazygitGo")
+	command = filepath.Join(root, "bin", "ugitgo")
 	wasPath, wasExe, wasSupported, wasPrivileged := cliCommandPath, cliExecutable, cliCommandSupported, cliRunPrivileged
 	t.Cleanup(func() {
 		cliCommandPath, cliExecutable, cliCommandSupported, cliRunPrivileged = wasPath, wasExe, wasSupported, wasPrivileged
@@ -91,7 +91,7 @@ func TestStartupReplacesADanglingCommandAndSkipsAMissingFolder(t *testing.T) {
 		t.Fatalf("the dangling command still links to %q", target)
 	}
 
-	cliCommandPath = filepath.Join(t.TempDir(), "missing", "lazygitGo")
+	cliCommandPath = filepath.Join(t.TempDir(), "missing", "ugitgo")
 	ensureCLICommand()
 	if _, err := os.Lstat(cliCommandPath); err == nil {
 		t.Fatal("startup created the command folder without asking")
@@ -102,12 +102,12 @@ func TestStartupReplacesADanglingCommandAndSkipsAMissingFolder(t *testing.T) {
 // would break once the volume is ejected.
 func TestStartupSkipsADiskImageBundle(t *testing.T) {
 	_, _, command := fakeCLIBundle(t)
-	cliExecutable = func() (string, error) { return "/Volumes/lazygitGo/lazygitGo.app/Contents/MacOS/lazygitGo", nil }
+	cliExecutable = func() (string, error) { return "/Volumes/ugitgo/ugitgo.app/Contents/MacOS/ugitgo", nil }
 	ensureCLICommand()
 	if _, err := os.Lstat(command); err == nil {
 		t.Fatal("linked the command into a disk image")
 	}
-	if !installedFromDiskImage("/private/var/folders/x/AppTranslocation/ABC/d/lazygitGo.app/Contents/Resources/lazygitgo") {
+	if !installedFromDiskImage("/private/var/folders/x/AppTranslocation/ABC/d/ugitgo.app/Contents/Resources/lazygitgo") {
 		t.Fatal("a translocated bundle is not recognized")
 	}
 }
@@ -126,7 +126,7 @@ func TestInstallCommandAsksForAPasswordOnlyWhenNeeded(t *testing.T) {
 		t.Fatalf("the command links to %q, want %q", target, launcher)
 	}
 
-	cliCommandPath = filepath.Join(t.TempDir(), "no such dir", "lazygitGo")
+	cliCommandPath = filepath.Join(t.TempDir(), "no such dir", "ugitgo")
 	var asked string
 	cliRunPrivileged = func(script string) error { asked = script; return errCLIInstallCancelled }
 	if err := installCLICommand(); !errors.Is(err, errCLIInstallCancelled) {
@@ -140,7 +140,7 @@ func TestInstallCommandAsksForAPasswordOnlyWhenNeeded(t *testing.T) {
 }
 
 // Reached through the link the app installs, the launcher opens its own
-// bundle, wherever that is, without LAZYGITGO_APP.
+// bundle, wherever that is, without UGITGO_APP.
 func TestMacOSLauncherFindsItsBundleThroughTheLink(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the macOS launcher is a POSIX shell script")
@@ -152,14 +152,14 @@ func TestMacOSLauncherFindsItsBundleThroughTheLink(t *testing.T) {
 	root := t.TempDir()
 	output := filepath.Join(root, "open-arguments")
 	open := filepath.Join(root, "open")
-	if err := os.WriteFile(open, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$LAZYGITGO_LAUNCHER_TEST_ARGS\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(open, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$UGITGO_LAUNCHER_TEST_ARGS\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("LAZYGITGO_APP", "")
-	t.Setenv("LAZYGITGO_LAUNCHER_TEST_ARGS", output)
+	t.Setenv("UGITGO_APP", "")
+	t.Setenv("UGITGO_LAUNCHER_TEST_ARGS", output)
 	if data, err := exec.Command("/bin/sh", command).CombinedOutput(); err != nil {
-		t.Fatalf("lazygitGo: %v: %s", err, data)
+		t.Fatalf("ugitgo: %v: %s", err, data)
 	}
 	data, err := os.ReadFile(output)
 	if err != nil || string(data) != "-a\n"+bundle+"\n" {
@@ -192,7 +192,7 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 		}
 	}
 	frames()
-	hint, ok := tt.Find("lazygitgo <path>")
+	hint, ok := tt.Find("ugitgo <path>")
 	if !ok {
 		t.Fatal("the Home page shows no terminal hint")
 	}

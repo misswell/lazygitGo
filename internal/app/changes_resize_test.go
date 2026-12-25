@@ -23,12 +23,12 @@ func TestStagedSectionHeightFollowsItsFiles(t *testing.T) {
 		return h.app.changesTopHeight
 	}
 	one := show(file("s1.txt", true), file("c.txt", false))
-	four := show(file("s1.txt", true), file("s2.txt", true), file("s3.txt", true), file("s4.txt", true), file("c.txt", false))
-	if want := one + 3*(defaultListRowHeight+changeRowGap); four != want {
-		t.Fatalf("height with four staged files = %v, want %v", four, want)
+	four := show(file("s1.txt", true), file("c.txt", false), file("c2.txt", false), file("c3.txt", false), file("c4.txt", false))
+	if four != one {
+		t.Fatalf("the auto split changed with file count: one=%v, four=%v", one, four)
 	}
 	if again := show(file("s1.txt", true), file("c.txt", false)); again != one {
-		t.Fatalf("height back at one staged file = %v, want %v", again, one)
+		t.Fatalf("height back at one unstaged file = %v, want %v", again, one)
 	}
 }
 

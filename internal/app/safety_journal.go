@@ -70,7 +70,7 @@ func (a *app) confirmUndoOperation(record repository.OperationRecord) {
 	if a.actionBusy || a.session == nil || !record.CanUndo() {
 		return
 	}
-	detail := tr("lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.")
+	detail := tr("ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.")
 	switch record.UndoKind {
 	case repository.UndoRestoreIndex:
 		detail = tr("Only the staging is reverted; your files are not changed. Undo stops if the index or HEAD changed since.")

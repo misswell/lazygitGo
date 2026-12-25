@@ -20,6 +20,7 @@ func TestUserBannerShowsTheIdentityAndCanBeHidden(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	a.path = dir
+	useClassicRegressionLayout(t, a)
 	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
 	t.Cleanup(h.tester.Close)
 	t.Cleanup(a.shutdown)

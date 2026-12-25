@@ -9,6 +9,8 @@ func TestSettingsDoesNotFlashWhenTheLanguageChanges(t *testing.T) {
 	defer func() { modalMotionEnabled, currentLanguage = false, defaultLanguage }()
 	s, tt, _ := newShellTester(t, screenshotSnapshot())
 	a := s.activeApp()
+	a.settings.ClassicLayout = true
+	s.settings.ClassicLayout = true
 	a.openSettings()
 	frame := func() {
 		redraw()

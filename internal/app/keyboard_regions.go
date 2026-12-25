@@ -29,7 +29,7 @@ func (a *app) regionRects() map[string]ui.Rect {
 	keep := func(id string) bool {
 		switch {
 		case frameRegions[id]:
-			return false
+			return a.professionalKeyboardFramePane(id)
 		case a.diffFullscreen:
 			return strings.HasPrefix(id, "fullscreen-")
 		case a.branchFullscreen:
@@ -59,10 +59,227 @@ func (a *app) regionRects() map[string]ui.Rect {
 // goes into a region that holds others, onto the first of them.
 func (a *app) regionTarget(from string, dx, dy float32) string {
 	rects := a.regionRects()
-	if target := regionTargetIn(rects, from, dx, dy); target != "" || dy >= 0 {
+	target := regionTargetIn(rects, from, dx, dy)
+	if dx == 0 {
+		// Search fields and action buttons can share one toolbar line. Up
+		// from the field goes to those actions, and Up from the content still
+		// lands on the actions rather than stopping on the field nearest the
+		// column's centre.
+		if dy < 0 {
+			if row, ok := parseRowKey(from); ok && a.rowKind(row) == kindField {
+				if buttonRow := a.buttonRowSharingLine(row, kindButton); buttonRow != "" &&
+					!buttonRowInsideLeavingPane(rects, from, buttonRow, target) {
+					target = buttonRow
+				}
+			} else if row, ok := parseRowKey(target); ok && a.rowKind(row) == kindField {
+				if buttonRow := a.buttonRowBesideField(rects, from, row); buttonRow != "" {
+					target = buttonRow
+				}
+			}
+			// A button row can sit between the button it left and the next
+			// row the general spatial search chose. Climb the nearer row in
+			// reading order, as the page's stacked button rows require.
+			if row, ok := parseRowKey(from); ok && a.rowKind(row) == kindButton {
+				if between := a.buttonRowAboveInReadingOrder(rects, from, target); between != "" {
+					target = between
+				}
+			}
+		}
+		// Down from buttons sharing a field's visual line returns to that
+		// line before leaving the toolbar for the content below it.
+		if dy > 0 {
+			if row, ok := parseRowKey(from); ok && a.rowKind(row) == kindButton {
+				if fieldRow := a.buttonRowSharingLine(row, kindField); fieldRow != "" {
+					target = fieldRow
+				}
+			}
+		}
+	}
+	// A button row may end beside the tab strip of the panel it opens. The
+	// strip is a better landing place than the panel body behind it, so it
+	// keeps the first Tab stop in that direction even when the body overlaps
+	// the same vertical band.
+	if dx > 0 {
+		if row, ok := parseRowKey(from); ok && row < len(a.buttonRows) &&
+			a.rowKind(row) == kindButton {
+			tabs := map[string]ui.Rect{}
+			if cur, ok := rects[from]; ok {
+				tabs[from] = cur
+			}
+			for id, r := range rects {
+				if n, ok := parseRowKey(id); ok && n < len(a.buttonRows) &&
+					a.rowKind(n) == kindTab {
+					tabs[id] = r
+				}
+			}
+			if tab := regionTargetIn(tabs, from, dx, dy); tab != "" {
+				target = tab
+			}
+		}
+	}
+	if target != "" || dy >= 0 {
 		return target
 	}
 	return a.toolbarAbove(rects, from)
+}
+
+// buttonRowBesideField finds the action row sharing a field's visual line. A
+// toolbar with a search box and a right-aligned action cluster can be one
+// vertical stop for the arrows, while their different key behaviour still
+// keeps them in separate horizontal rows.
+func (a *app) buttonRowBesideField(rects map[string]ui.Rect, from string, fieldRow int) string {
+	cur, ok := rects[from]
+	if !ok || fieldRow < 0 || fieldRow >= len(a.buttonRows) {
+		return ""
+	}
+	field := a.buttonRows[fieldRow].rect
+	best, bestDist := "", float32(math.MaxFloat32)
+	for id, r := range rects {
+		row, ok := parseRowKey(id)
+		if !ok || row >= len(a.buttonRows) || a.rowKind(row) != kindButton {
+			continue
+		}
+		if r.X >= cur.X+cur.W || r.X+r.W <= cur.X {
+			continue
+		}
+		if regionGap(cur, r, 0, -1) < -1 {
+			continue
+		}
+		overlap := min(r.Y+r.H, field.Y+field.H) - max(r.Y, field.Y)
+		if overlap <= min(r.H, field.H)/2 {
+			continue
+		}
+		dist := abs32(r.X + r.W/2 - (cur.X + cur.W/2))
+		if dist < bestDist || dist == bestDist && id < best {
+			best, bestDist = id, dist
+		}
+	}
+	return best
+}
+
+// buttonRowSharingLine finds the nearest row of want on the same visual line
+// and in the same keyboard group as row n. Toolbars that put a search field
+// and its actions on one line are still two vertical stops for the arrows.
+func (a *app) buttonRowSharingLine(n int, want buttonKind) string {
+	if n < 0 || n >= len(a.buttonRows) {
+		return ""
+	}
+	span := a.buttonRows[n]
+	if span.first < 0 || span.first >= len(a.buttons) {
+		return ""
+	}
+	parent, cur := a.buttons[span.first].parent, a.buttonRowVisualRect(span)
+	best, bestGap := -1, float32(math.MaxFloat32)
+	for j, other := range a.buttonRows {
+		if j == n || a.rowKind(j) != want || other.first < 0 || other.first >= len(a.buttons) ||
+			a.buttons[other.first].parent != parent {
+			continue
+		}
+		next := a.buttonRowVisualRect(other)
+		overlap := min(cur.Y+cur.H, next.Y+next.H) - max(cur.Y, next.Y)
+		if overlap <= min(cur.H, next.H)/2 {
+			continue
+		}
+		gap := max(next.X-(cur.X+cur.W), cur.X-(next.X+next.W), float32(0))
+		if gap > iconButtonWidth {
+			continue
+		}
+		if gap < bestGap || gap == bestGap && (best < 0 || j < best) {
+			best, bestGap = j, gap
+		}
+	}
+	if best < 0 {
+		return ""
+	}
+	return rowKey(best)
+}
+
+// buttonRowInsideLeavingPane reports whether from and candidate share a pane
+// that target lies outside of. Filters and actions on a card's title row share
+// a line, but Up from them should leave the card rather than step sideways to
+// its sibling row.
+func buttonRowInsideLeavingPane(rects map[string]ui.Rect, from, candidate, target string) bool {
+	targetRect, ok := rects[target]
+	if !ok {
+		return false
+	}
+	fromRect, ok := rects[from]
+	if !ok {
+		return false
+	}
+	candidateRect, ok := rects[candidate]
+	if !ok {
+		return false
+	}
+	for id, pane := range rects {
+		if _, row := parseRowKey(id); row {
+			continue
+		}
+		if contains(pane, fromRect) && contains(pane, candidateRect) && !contains(pane, targetRect) {
+			return true
+		}
+	}
+	return false
+}
+
+// buttonRowVisualRect is the place a recorded row's buttons occupy, without
+// the larger area a lone list stop can stand for.
+func (a *app) buttonRowVisualRect(span buttonRow) ui.Rect {
+	r := a.rowButtonRect(span.first)
+	for i := span.first + 1; i <= span.last; i++ {
+		if next := a.rowButtonRect(i); next.W > 0 && next.H > 0 {
+			r = unionRect(r, next)
+		}
+	}
+	return r
+}
+
+// buttonRowAboveInReadingOrder finds a button row nearer vertically than the
+// target the spatial search chose, among rows built before from. It keeps a
+// column's stacked rows in order even when a left-aligned row and a right-aligned
+// action row do not overlap horizontally.
+func (a *app) buttonRowAboveInReadingOrder(rects map[string]ui.Rect, from, target string) string {
+	fromRow, ok := parseRowKey(from)
+	targetRow, targetOK := parseRowKey(target)
+	if !ok || !targetOK || fromRow < 0 || fromRow >= len(a.buttonRows) ||
+		targetRow < 0 || targetRow >= len(a.buttonRows) ||
+		a.rowKind(fromRow) != kindButton || a.rowKind(targetRow) != kindButton {
+		return ""
+	}
+	cur, curOK := rects[from]
+	direct, directOK := rects[target]
+	if !curOK || !directOK {
+		return ""
+	}
+	directGap := regionGap(cur, direct, 0, -1)
+	if directGap < -1 {
+		return ""
+	}
+	sourceCenter := cur.X + cur.W/2
+	directButton := a.rowButtonRect(a.rowButtonNearest(targetRow, sourceCenter))
+	directAcross := float32(math.MaxFloat32)
+	if directButton.W > 0 {
+		directAcross = abs32(directButton.X + directButton.W/2 - sourceCenter)
+	}
+	fromSeq := a.buttonRows[fromRow].seq
+	best, bestSeq := "", -1
+	for n, span := range a.buttonRows {
+		if n == fromRow || a.rowKind(n) != kindButton || span.seq >= fromSeq {
+			continue
+		}
+		gap := regionGap(cur, a.buttonRowVisualRect(span), 0, -1)
+		if gap < -1 || gap >= directGap-4 {
+			continue
+		}
+		candidate := a.rowButtonRect(a.rowButtonNearest(n, sourceCenter))
+		if candidate.W <= 0 || abs32(candidate.X+candidate.W/2-sourceCenter) > directAcross {
+			continue
+		}
+		if span.seq > bestSeq {
+			best, bestSeq = rowKey(n), span.seq
+		}
+	}
+	return best
 }
 
 // toolbarAbove is where Up goes with nothing above straight on: the window's
@@ -240,6 +457,13 @@ func (a *app) regionMove(from string, dx, dy float32, button int) bool {
 func (a *app) regionEnter(target string, at ui.Rect, dx, dy float32) bool {
 	n, ok := parseRowKey(target)
 	if !ok {
+		if a.professionalKeyboardFramePane(target) {
+			// A professional header or status strip is one native focus group.
+			// Its recorded controls can take focus directly. A frame with no
+			// recorded control cannot take an arrow landing itself without
+			// dropping focus, so leave the arrows on the button they had.
+			return a.focusProfessionalKeyboardFrameAt(target, at)
+		}
 		a.keyboardGo("", target)
 		return true
 	}
@@ -253,7 +477,15 @@ func (a *app) regionEnter(target string, at ui.Rect, dx, dy float32) bool {
 	} else {
 		switch {
 		case dy != 0:
-			pick = a.rowButtonNearest(n, at.X+at.W/2)
+			if dy < 0 {
+				if a.buttonRowSharingLine(n, kindField) != "" {
+					pick = a.rowButtonNearestRightCluster(n, at.X+at.W/2)
+				} else {
+					pick = a.rowButtonNearest(n, at.X+at.W/2)
+				}
+			} else {
+				pick = a.rowButtonNearest(n, at.X+at.W/2)
+			}
 		case dx > 0:
 			pick = span.first
 		default:
@@ -270,6 +502,32 @@ func (a *app) rowButtonNearest(n int, x float32) int {
 	for j := span.first; j <= span.last; j++ {
 		r := a.rowButtonRect(j)
 		if d := float32(math.Abs(float64(r.X + r.W/2 - x))); d < bestDist {
+			best, bestDist = j, d
+		}
+	}
+	return best
+}
+
+// rowButtonNearestRightCluster picks the rightmost visual cluster of a row
+// when coming up from below. A header often pairs a left-aligned filter with a
+// right-aligned action group; Up should reach the actions, as it did when
+// those groups occupied separate lines. Left and Right still walk the whole
+// recorded row.
+func (a *app) rowButtonNearestRightCluster(n int, x float32) int {
+	span := a.buttonRows[n]
+	first := span.first
+	for j := span.last; j > span.first; j-- {
+		prev := a.rowButtonRect(j - 1)
+		cur := a.rowButtonRect(j)
+		if cur.X-(prev.X+prev.W) > iconButtonWidth {
+			break
+		}
+		first = j - 1
+	}
+	best, bestDist := first, float32(math.MaxFloat32)
+	for j := first; j <= span.last; j++ {
+		r := a.rowButtonRect(j)
+		if d := abs32(r.X + r.W/2 - x); d < bestDist {
 			best, bestDist = j, d
 		}
 	}

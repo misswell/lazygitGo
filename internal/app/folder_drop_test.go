@@ -333,14 +333,23 @@ func TestDroppingAFileOnTheEditorOpensIt(t *testing.T) {
 	// Over the empty editor, then over a file's text and over its tab bar.
 	for _, at := range []struct {
 		point ui.Point
+		tab   string
 		file  string
 		key   string
 	}{
-		{ui.Point{X: 800, Y: 400}, inside, "inside.txt"},
-		{ui.Point{X: 800, Y: 400}, outside, externalCodePrefix + outside},
-		{ui.Point{X: 900, Y: 90}, inside, "inside.txt"},
+		{point: ui.Point{X: 800, Y: 400}, file: inside, key: "inside.txt"},
+		{point: ui.Point{X: 800, Y: 400}, file: outside, key: externalCodePrefix + outside},
+		{tab: "Editor tab inside.txt", file: inside, key: "inside.txt"},
 	} {
-		if !tester.DropFiles(at.point, at.file) {
+		point := at.point
+		if at.tab != "" {
+			tab, ok := tester.Find(at.tab)
+			if !ok || tab.W <= 0 || tab.H <= 0 {
+				t.Fatalf("the editor tab bar is unavailable: %q", at.tab)
+			}
+			point = ui.Point{X: tab.X + tab.W/2, Y: tab.Y + tab.H/2}
+		}
+		if !tester.DropFiles(point, at.file) {
 			t.Fatalf("the drop of %s was not taken", at.file)
 		}
 		tester.Frame()

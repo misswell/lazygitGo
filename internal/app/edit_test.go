@@ -203,6 +203,8 @@ func TestBothSidesOfAFileOfferTheEditorOnlyInTheChangesSection(t *testing.T) {
 	h, _ := changesTestApp(t, []repository.File{
 		{Path: "both.txt", Status: "MM", Staged: true, Unstaged: true, Tracked: true},
 	})
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
 	h.refresh()
 	if err := h.tester.Click("both.txt"); err != nil {
 		t.Fatalf("choose the file's staged row: %v", err)
@@ -235,13 +237,15 @@ func TestBothSidesOfAFileOfferTheEditorOnlyInTheChangesSection(t *testing.T) {
 // A read-only diff can receive focus for keyboard review without editing text.
 func TestClickingTheDiffFocusesReadOnlyKeyboardReview(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
+	h.refresh()
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil && h.app.diffPatch != "" })
-	caption, ok := h.tester.Find("Select changes")
+	newSide, ok := h.tester.Find("New text")
 	if !ok {
-		t.Fatalf("the line-selection control is not on screen: %q", h.texts())
+		t.Fatalf("the new side of the diff is not on screen: %q", h.texts())
 	}
-	// Below the caption and its hunk header, in the text of the change.
-	h.tester.ClickAt(ui.Point{X: caption.X + 120, Y: caption.Y + caption.H + 70})
+	h.tester.ClickAt(ui.Point{X: newSide.X + newSide.W/2, Y: newSide.Y + newSide.H - 16})
 	h.refresh()
 	if !h.tester.Focused("New text") {
 		t.Fatal("clicking the diff did not focus keyboard review")

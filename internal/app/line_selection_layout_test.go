@@ -76,3 +76,36 @@ func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {
 		}
 	}
 }
+
+func TestLineSelectionHintWrapsInsteadOfClipping(t *testing.T) {
+	const hint = "Click line numbers to pick lines (Shift-click for a range), or use the hunk actions above."
+	for _, width := range []float32{260, 487} {
+		t.Run(fmt.Sprintf("width_%g", width), func(t *testing.T) {
+			a := &app{
+				diffState:      &editor.DiffState{LineSelection: true},
+				diffPatch:      "patch",
+				hunkMode:       true,
+				lineSelectMode: true,
+			}
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
+					a.lineSelectionControls(true)
+				})
+			}, width, 240)
+			t.Cleanup(tt.Close)
+			tt.SetDark(true)
+			redraw()
+			tt.Frame()
+			rect, ok := tt.Find(hint)
+			if !ok {
+				t.Fatal("the line-selection hint is missing")
+			}
+			if rect.X < 12 || rect.X+rect.W > width-12+1 {
+				t.Fatalf("the line-selection hint overflows a %g-wide pane: %+v", width, rect)
+			}
+			if rect.H <= 22 {
+				t.Fatalf("the line-selection hint stays on one clipped line: %+v", rect)
+			}
+		})
+	}
+}

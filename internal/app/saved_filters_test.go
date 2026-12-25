@@ -10,6 +10,8 @@ import (
 func TestSavedFiltersFromDialog(t *testing.T) {
 	h := menuTestApp(t)
 	a, tt := h.app, h.tester
+	useClassicRegressionLayout(t, a)
+	h.refresh()
 	a.pathUserData = t.TempDir()
 	h.openSection(t, sectionHistory)
 	click := func(label string) {

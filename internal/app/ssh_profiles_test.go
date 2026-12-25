@@ -267,6 +267,7 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
+	openClassicHomeFromMoreTools(t, tester)
 	if !tester.HasText("SSH or Docker") {
 		t.Fatalf("Home has no SSH workspace entry: %q", tester.Texts())
 	}

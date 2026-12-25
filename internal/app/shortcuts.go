@@ -437,8 +437,87 @@ func (a *app) pageKeys(bind keyBinder) {
 	a.onGlobalKey(bind, "global/section-next", func() { a.cycleWorkspaceSection(1) })
 	a.onGlobalKey(bind, "global/section-previous", func() { a.cycleWorkspaceSection(-1) })
 
+	a.registerWorkspaceParityKeys(bind)
 	a.registerGitCommands(bind)
 
+}
+
+// keyIsCustomized reports whether a key belongs to an action the user changed.
+// New default shortcuts step aside for those keys wherever the action's own
+// page is currently on screen or not.
+func (a *app) keyIsCustomized(mods ui.Modifiers, key ui.Key) bool {
+	for id := range a.settings.KeyBindings {
+		for _, b := range a.keysOf(id) {
+			if b.mods == mods && b.key == key {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (a *app) bindParityShortcut(bind keyBinder, mods ui.Modifiers, key ui.Key,
+	id, chord, label string, run func()) {
+	if a.keyIsCustomized(mods, key) {
+		return
+	}
+	bind(mods, key, shortcut(id, chord, label), run)
+}
+
+// branchCommandUsesDefaultKey keeps a Cmd alias from reviving an existing
+// branch command the user reassigned or disabled.
+func (a *app) branchCommandUsesDefaultKey(id string) bool {
+	if slices.Contains(a.settings.DisabledKeys, id) {
+		return false
+	}
+	_, customized := a.settings.KeyBindings[id]
+	return !customized
+}
+
+// registerWorkspaceParityKeys adds the UGit window actions after the focus,
+// editor, terminal and dialog guards above. Existing user bindings and custom
+// commands have already registered and still win a shared key.
+func (a *app) registerWorkspaceParityKeys(bind keyBinder) {
+	if a.textFocused() {
+		return
+	}
+	cmd := cmdShortcutChord()
+	a.bindParityShortcut(bind, ui.Cmd, ui.Key1, "workspace/open-changes", cmd+"+1",
+		trf("Switch to %s", tr("Changes")), func() { a.openNavSection(sectionChanges) })
+	a.bindParityShortcut(bind, ui.Cmd, ui.Key2, "workspace/open-history", cmd+"+2",
+		trf("Switch to %s", tr("History")), func() { a.openNavSection(sectionHistory) })
+	a.bindParityShortcut(bind, ui.Cmd, ui.KeyK, "commands/palette-search", cmd+"+K",
+		tr("Search commands"), func() {
+			if a.showCommandPalette != nil {
+				a.showCommandPalette()
+			}
+		})
+	a.bindParityShortcut(bind, ui.Cmd, ui.KeyB, "branches/open-list", cmd+"+B",
+		trf("Switch to %s", tr("Branches")), func() { a.openNavSection(sectionBranches) })
+	a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyB, "compare/open-window", cmd+"+Shift+B",
+		tr("Compare refs"), a.openCompare)
+	a.bindParityShortcut(bind, ui.Cmd, ui.KeyI, "global/scheduled-tasks", cmd+"+I",
+		tr("Scheduled tasks"), func() {
+			if a.openUtilityTab == nil {
+				return
+			}
+			a.openUtilityTab("scheduled-tasks", tr("Scheduled tasks"), func(page *app) {
+				page.professionalSchedulePage()
+			})
+		})
+	if a.branchCommandUsesDefaultKey("git/Branches/Rename") {
+		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyR, "branches/rename-command", cmd+"+Shift+R",
+			tr("Rename"), func() {
+				if branch, ok := a.branchAt(a.selectedBranchRow); ok {
+					a.renameBranch = branch.Name
+					a.showRenameForm = true
+				}
+			})
+	}
+	if a.branchCommandUsesDefaultKey("git/Branches/Delete the chosen branch") {
+		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyD, "branches/delete-command", cmd+"+Shift+D",
+			tr("Delete"), a.confirmDeleteSelectedBranch)
+	}
 }
 
 // focusActiveSearch makes / the common keyboard entry to filtering. History

@@ -106,6 +106,7 @@ func TestProgressiveOpenWorkspaceBeforeStatus(t *testing.T) {
 		a.path = session.snapshot.Root
 		a.pathUserData = t.TempDir()
 		a.settings.AutoFetchInterval = 0
+		useClassicRegressionLayout(t, a)
 		h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
 
 		a.update = h.updates.update

@@ -17,11 +17,11 @@ import (
 func guardMessage(reason guardReason) string {
 	switch reason {
 	case guardMemory:
-		return tr("lazygitGo is using most of the computer's memory.")
+		return tr("ugitgo is using most of the computer's memory.")
 	case guardCPU:
-		return tr("lazygitGo is using almost all of the computer's processor.")
+		return tr("ugitgo is using almost all of the computer's processor.")
 	}
-	return tr("lazygitGo is not responding.")
+	return tr("ugitgo is not responding.")
 }
 
 // nativePrompt asks through a dialog the platform draws: the app's own window

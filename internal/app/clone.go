@@ -453,7 +453,9 @@ func (a *app) trashUnfinishedClone(path string, left os.FileInfo) {
 // cloneModal is the editable preflight form. During the operation the Home
 // page switches to cloneProgressView, whose Cancel controls real cancellation.
 func (a *app) cloneModal() {
-	modalOverlay(func() bool { return a.cloneOpen && a.state != stateCloning }, func() {
+	modalOverlay(func() bool {
+		return a.cloneOpen && !a.professionalHomeManagerOpen && a.state != stateCloning
+	}, func() {
 		window := ui.Current()
 		back := modalBackdrop()
 		modalEnter(back)
@@ -491,7 +493,7 @@ func (a *app) cloneForm() {
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
 			ui.Text(tr("Clone remote repository")).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			ui.Text(tr("Copy an HTTPS or SSH repository, then open it in lazygitGo.")).Style(muted)
+			ui.Text(tr("Copy an HTTPS or SSH repository, then open it in ugitgo.")).Style(muted)
 		})
 		iconButton("Close clone form", "Escape", closeIcon, nil, a.closeCloneForm)
 	})
@@ -546,7 +548,7 @@ func (a *app) cloneForm() {
 					ui.Text(problem).Style(smallText(1)).Selectable()
 				})
 			})
-			ui.Text(tr("Cancellation stops Git. lazygitGo never deletes the destination folder.")).Style(muted)
+			ui.Text(tr("Cancellation stops Git. ugitgo never deletes the destination folder.")).Style(muted)
 		})
 	})
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

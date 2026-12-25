@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"sync"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -11,7 +10,7 @@ import (
 type memoryKeychain struct {
 	values                    map[string]string
 	getErr, setErr, deleteErr error
-	reads                     int
+	reads, deletes            int
 }
 
 func newMemoryKeychain(values map[string]string) *memoryKeychain {
@@ -42,6 +41,7 @@ func (k *memoryKeychain) Get(account string) ([]byte, error) {
 }
 
 func (k *memoryKeychain) Delete(account string) error {
+	k.deletes++
 	if k.deleteErr != nil {
 		return k.deleteErr
 	}
@@ -49,74 +49,62 @@ func (k *memoryKeychain) Delete(account string) error {
 	return nil
 }
 
-func TestSecretsMoveFromThePreviousService(t *testing.T) {
-	current, previous := newMemoryKeychain(nil), newMemoryKeychain(map[string]string{"token": "old"})
-	keychain := migratingKeychain{current: current, previous: previous, refused: &sync.Map{}}
+func TestKeychainOnlyTouchesTheCurrentService(t *testing.T) {
+	current := newMemoryKeychain(map[string]string{"token": "current"})
+	legacy := newMemoryKeychain(map[string]string{"token": "legacy", "legacy-only": "old"})
+	keychain := appKeychainFor(current)
 
-	if value, err := keychain.Get("token"); err != nil || string(value) != "old" {
-		t.Fatalf("Get = %q, %v, want the previous value", value, err)
-	}
-	if current.values["token"] != "old" {
-		t.Fatalf("current service holds %q, want the copied value", current.values["token"])
-	}
-	if _, err := keychain.Get("absent"); !errors.Is(err, mygo.ErrSecretNotFound) {
-		t.Fatalf("Get of an unsaved secret = %v, want not found", err)
-	}
-	if err := keychain.Set("token", []byte("new")); err != nil {
-		t.Fatal(err)
-	}
-	if value, err := keychain.Get("token"); err != nil || string(value) != "new" {
-		t.Fatalf("Get after Set = %q, %v, want the new value", value, err)
-	}
 	if err := keychain.Delete("token"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Delete = %v", err)
+	}
+	if _, ok := current.values["token"]; ok {
+		t.Fatal("Delete left the current service's secret in place")
 	}
 	if _, err := keychain.Get("token"); !errors.Is(err, mygo.ErrSecretNotFound) {
-		t.Fatalf("a deleted secret came back: %v", err)
+		t.Fatalf("Get after Delete = %v, want not found", err)
+	}
+	if _, err := keychain.Get("legacy-only"); !errors.Is(err, mygo.ErrSecretNotFound) {
+		t.Fatalf("Get of an unsaved secret = %v, want not found", err)
+	}
+	if legacy.values["token"] != "legacy" || legacy.values["legacy-only"] != "old" {
+		t.Fatalf("legacy credentials changed: %v", legacy.values)
+	}
+	if legacy.reads != 0 || legacy.deletes != 0 {
+		t.Fatalf("legacy service touched: reads=%d deletes=%d", legacy.reads, legacy.deletes)
+	}
+
+	if err := keychain.Set("token", []byte("fresh")); err != nil {
+		t.Fatalf("Set = %v", err)
+	}
+	if value, err := keychain.Get("token"); err != nil || string(value) != "fresh" {
+		t.Fatalf("Get after Set = %q, %v", value, err)
+	}
+	if current.deletes != 1 {
+		t.Fatalf("current service deletes = %d, want 1", current.deletes)
 	}
 }
 
-func TestSecretMigrationFailures(t *testing.T) {
+func TestKeychainReportsCurrentServiceErrors(t *testing.T) {
 	unavailable := errors.New("unavailable")
-
-	t.Run("a refused previous secret is asked for once", func(t *testing.T) {
-		current, previous := newMemoryKeychain(nil), newMemoryKeychain(nil)
-		previous.getErr = unavailable
-		keychain := migratingKeychain{current: current, previous: previous, refused: &sync.Map{}}
-		for range 3 {
-			if _, err := keychain.Get("token"); !errors.Is(err, mygo.ErrSecretNotFound) {
-				t.Fatalf("Get = %v, want not found", err)
-			}
-		}
-		if previous.reads != 1 {
-			t.Fatalf("previous service read %d times, want 1", previous.reads)
-		}
-	})
-
-	t.Run("an unavailable keychain is reported", func(t *testing.T) {
-		current, previous := newMemoryKeychain(nil), newMemoryKeychain(map[string]string{"token": "old"})
+	t.Run("get", func(t *testing.T) {
+		current := newMemoryKeychain(nil)
 		current.getErr = unavailable
-		keychain := migratingKeychain{current: current, previous: previous, refused: &sync.Map{}}
-		if _, err := keychain.Get("token"); !errors.Is(err, unavailable) || previous.reads != 0 {
-			t.Fatalf("Get = %v after %d previous reads, want the current error", err, previous.reads)
+		if _, err := appKeychainFor(current).Get("token"); !errors.Is(err, unavailable) {
+			t.Fatalf("Get = %v, want %v", err, unavailable)
 		}
 	})
-
-	t.Run("a failed copy still returns the secret", func(t *testing.T) {
-		current, previous := newMemoryKeychain(nil), newMemoryKeychain(map[string]string{"token": "old"})
+	t.Run("set", func(t *testing.T) {
+		current := newMemoryKeychain(nil)
 		current.setErr = unavailable
-		keychain := migratingKeychain{current: current, previous: previous, refused: &sync.Map{}}
-		if value, err := keychain.Get("token"); err != nil || string(value) != "old" {
-			t.Fatalf("Get = %q, %v, want the previous value", value, err)
+		if err := appKeychainFor(current).Set("token", []byte("value")); !errors.Is(err, unavailable) {
+			t.Fatalf("Set = %v, want %v", err, unavailable)
 		}
 	})
-
-	t.Run("a copy that cannot be deleted is reported", func(t *testing.T) {
-		current, previous := newMemoryKeychain(nil), newMemoryKeychain(map[string]string{"token": "old"})
-		previous.deleteErr = unavailable
-		keychain := migratingKeychain{current: current, previous: previous, refused: &sync.Map{}}
-		if err := keychain.Delete("token"); !errors.Is(err, unavailable) {
-			t.Fatalf("Delete = %v, want the previous service's error", err)
+	t.Run("delete", func(t *testing.T) {
+		current := newMemoryKeychain(nil)
+		current.deleteErr = unavailable
+		if err := appKeychainFor(current).Delete("token"); !errors.Is(err, unavailable) {
+			t.Fatalf("Delete = %v, want %v", err, unavailable)
 		}
 	})
 }

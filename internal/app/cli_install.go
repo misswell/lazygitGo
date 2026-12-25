@@ -19,7 +19,7 @@ import (
 // /etc/paths. Windows' installer and Linux's package register the command
 // themselves.
 var (
-	cliCommandPath = "/usr/local/bin/lazygitgo"
+	cliCommandPath = "/usr/local/bin/ugitgo"
 	// cliExecutable locates the running app; a test points it into a fake
 	// bundle.
 	cliExecutable = os.Executable
@@ -63,12 +63,9 @@ func bundledCLILauncher() (string, bool) {
 	if filepath.Base(macOS) != "MacOS" || filepath.Base(filepath.Dir(macOS)) != "Contents" {
 		return "", false
 	}
-	// Older bundles name the launcher lazygitGo.
-	for _, name := range []string{"lazygitgo", "lazygitGo"} {
-		launcher := filepath.Join(filepath.Dir(macOS), "Resources", name)
-		if info, err := os.Stat(launcher); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return launcher, true
-		}
+	launcher := filepath.Join(filepath.Dir(macOS), "Resources", "lazygitgo")
+	if info, err := os.Stat(launcher); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+		return launcher, true
 	}
 	return "", false
 }
@@ -115,7 +112,7 @@ func currentCLICommandState(launcher string) cliCommandState {
 		return cliCommandOther
 	}
 	// A copy installed by hand from the guide finds the app on its own.
-	if data, err := os.ReadFile(cliCommandPath); err == nil && strings.Contains(string(data), "LAZYGITGO_APP") {
+	if data, err := os.ReadFile(cliCommandPath); err == nil && strings.Contains(string(data), "UGITGO_APP") {
 		return cliCommandInstalled
 	}
 	return cliCommandOther
@@ -153,7 +150,7 @@ func ensureCLICommand() {
 		return
 	}
 	if err := linkCLICommand(launcher); err != nil && !errors.Is(err, fs.ErrPermission) {
-		log.Printf("Could not install the lazygitGo terminal command: %v", err)
+		log.Printf("Could not install the ugitgo terminal command: %v", err)
 	}
 }
 
@@ -174,10 +171,10 @@ func linkCLICommand(launcher string) error {
 func installCLICommand() error {
 	launcher, ok := bundledCLILauncher()
 	if !ok {
-		return errors.New(tr("This copy of lazygitGo does not carry the terminal command. Install lazygitGo from its DMG."))
+		return errors.New(tr("This copy of ugitgo does not carry the terminal command. Install ugitgo from its DMG."))
 	}
 	if installedFromDiskImage(launcher) {
-		return errors.New(tr("Move lazygitGo to Applications and open it from there first."))
+		return errors.New(tr("Move ugitgo to Applications and open it from there first."))
 	}
 	// Try without a password first; a folder this user may not write to, or
 	// one that does not exist yet, needs an administrator.
@@ -217,7 +214,7 @@ func (s *shell) installCLICommandFromPalette(a *app) {
 				a.notifyToast(appToast{
 					kind:        "success",
 					title:       "Terminal command installed",
-					description: trf("Open a new terminal and run %s", "lazygitgo ."),
+					description: trf("Open a new terminal and run %s", "ugitgo ."),
 					timeout:     8 * time.Second,
 				})
 			case errors.Is(err, errCLIInstallCancelled):

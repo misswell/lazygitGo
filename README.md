@@ -1,24 +1,29 @@
 <p align="center">
-  <img src="docs/icon.png" width="96" alt="lazygitGo icon">
+  <img src="docs/icon.png" width="96" alt="ugitgo icon">
 </p>
 
-<h1 align="center">lazygitGo</h1>
+<h1 align="center">ugitgo</h1>
 
 <p align="center">
   <strong>A lightning-fast, feature-rich native client for Git and Jujutsu.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/FleetingEcho/lazygitGo/releases"><img alt="Release" src="https://img.shields.io/github/v/release/FleetingEcho/lazygitGo?display_name=tag&color=2f81f7"></a>
+  ugitgo is a fork of upstream <a href="https://github.com/FleetingEcho/lazygitGo">FleetingEcho/lazygitGo</a>.
+  See the <a href="docs/professional-workflow-CN.md">professional workflow plan (Chinese)</a>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><img alt="ugitgo v0.1.0 stage release" src="https://img.shields.io/github/v/release/misswell/lazygitGo?display_name=tag&color=2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/FleetingEcho/lazygitGo/releases"><b>Download</b></a> ·
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><b>ugitgo v0.1.0 stage release</b></a> ·
   <a href="#install">Install</a> ·
-  <a href="#lazygitgo-and-lazygit">lazygitGo and Lazygit</a> ·
+  <a href="#ugitgo-and-lazygit">ugitgo and Lazygit</a> ·
   <a href="#features">Features</a> ·
   <a href="#keyboard-first">Shortcuts</a> ·
   <a href="docs/guide.md">Guide</a> ·
@@ -26,26 +31,27 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo/demo.gif" alt="lazygitGo in use">
+  <img src="docs/demo/demo.gif" alt="Upstream lazygitGo in use">
 </p>
+<p align="center"><sub>Demo from upstream lazygitGo.</sub></p>
 
-## What is lazygitGo?
+## What is ugitgo?
 
-A native desktop client for Git and [Jujutsu (jj)](https://github.com/jj-vcs/jj) that stays quick and light on very large repositories: it opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB.
+ugitgo is a native desktop client for Git and [Jujutsu (jj)](https://github.com/jj-vcs/jj) that stays quick and light on very large repositories. Upstream lazygitGo opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB.
 
 You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
-## lazygitGo and Lazygit
+## ugitgo and Lazygit
 
-[Lazygit](https://github.com/jesseduffield/lazygit) is a popular terminal interface for Git. **lazygitGo is a separate desktop app that uses Lazygit's code as a Go library to carry out many Git operations.** It does not show or wrap Lazygit's terminal interface, and you do not need to install Lazygit.
+[Lazygit](https://github.com/jesseduffield/lazygit) is a popular terminal interface for Git. **ugitgo is a separate desktop app that uses Lazygit's code as a Go library to carry out many Git operations.** It does not show or wrap Lazygit's terminal interface, and you do not need to install Lazygit.
 
 ```text
-lazygitGo          the window and every feature you see
+ugitgo             the window and every feature you see
   ├─ Lazygit       Go library, compiled in: staging, history rewriting, branches, stashes …
   └─ git           the Git installed on your system, run by both
 ```
 
-| Area | From Lazygit | Written by lazygitGo |
+| Area | From Lazygit | Written by ugitgo |
 | --- | --- | --- |
 | Changes and commits | Stage, unstage, discard, amend, fixup, revert | Status reading, new commits, the diff view and editor |
 | Line-by-line staging | Patch parsing and rewriting | Selecting lines across hunks, Custom Patch |
@@ -79,7 +85,7 @@ Every workflow is described in the [guide](docs/guide.md).
 
 ## Built for AI-assisted work
 
-When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service.
+When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. ugitgo has no built-in model and sends nothing to any service.
 
 | Hooks | |
 | --- | --- |
@@ -91,7 +97,9 @@ When an AI writes part of your code, the Git client is where you check it, resha
 
 ## Performance
 
-We measured Linux kernel checkouts on two machines. After one warm-up run, we took the median of five runs with a warm cache.
+> The performance data and Flit benchmarks below are from upstream lazygitGo and are preserved with attribution.
+
+Upstream lazygitGo measured Linux kernel checkouts on two machines. After one warm-up run, it took the median of five runs with a warm cache.
 
 <details>
 <summary>Test environment (machines, versions, kernel commits)</summary>
@@ -99,16 +107,16 @@ We measured Linux kernel checkouts on two machines. After one warm-up run, we to
 | | macOS | Windows |
 | --- | --- | --- |
 | Machine | MacBook, Apple M3 Pro (12 cores, 18 GB), macOS 27.2.1 | PC, AMD Ryzen 7 9800X3D (8 cores, 32 GB), Windows 11 |
-| lazygitGo | `2811a02c`; Flit `6f896f34` with the `FLT3` index changes | `bd6f4a4a`; memory table `584821ae`; Flit `0aa002bc` |
+| Upstream lazygitGo | `2811a02c`; Flit `6f896f34` with the `FLT3` index changes | `bd6f4a4a`; memory table `584821ae`; Flit `0aa002bc` |
 | Git, Go | 2.56.0, 1.27.3 | 2.51.0, 1.27.3 |
 | Kernel commit | `ce2a5e4ba8a6` (1,513,565 commits, 97,555 tracked files); Flit `19ccdec18fd3` (98,370 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
 | Commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
 
-The two columns differ in lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
+The two columns differ in upstream lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
 
 </details>
 
-**What is timed.** The time from asking lazygitGo's repository layer for the data to having it parsed and ready to show. Most of it is Git's own time, because lazygitGo runs the `git` command and parses its output. Drawing the window is not included.
+**What is timed.** The time from asking upstream lazygitGo's repository layer for the data to having it parsed and ready to show. Most of it is Git's own time, because upstream lazygitGo runs the `git` command and parses its output. Drawing the window is not included.
 
 | Step | macOS | Windows |
 | --- | ---: | ---: |
@@ -123,7 +131,7 @@ The two columns differ in lazygitGo version and kernel commit as well as in syst
 
 Git may need to walk the entire history to order the Graph or to list a file’s history under all its names. The file history drawer shows results for the current path first, then updates the list in the background once the earlier names are traced.
 
-**Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks and runtime). The `git` processes it starts are separate and are not counted.
+**Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the status bar shows: the memory the upstream lazygitGo process itself holds (Go heap, stacks and runtime). The `git` processes it starts are separate and are not counted.
 
 | Step | macOS | Windows |
 | --- | ---: | ---: |
@@ -140,7 +148,7 @@ Reading more history never starts over: each page reads only the commits after t
 
 ### Flit code search
 
-**Flit** is lazygitGo’s built-in Go search engine. It uses trigram lists for ordinary files and 1 MiB blocks for text over 8 MiB. Results from ordinary files can appear while Flit finishes searching large files. [How Flit works](docs/flit.md)
+**Flit** is upstream lazygitGo’s built-in Go search engine. It uses trigram lists for ordinary files and 1 MiB blocks for text over 8 MiB. Results from ordinary files can appear while Flit finishes searching large files. [How Flit works](docs/flit.md)
 
 **Linux kernel worktree.**
 
@@ -192,15 +200,9 @@ Medians of five runs after one warm-up on the machines above. Queries include ve
 
 ## Install
 
-Install [Git](https://git-scm.com/), then download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases). For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj).
+The first stage release, [ugitgo v0.1.0](https://github.com/misswell/lazygitGo/releases/tag/v0.1.0), provides a macOS universal `.dmg`. Download it from the release page and use the release page's attachments and checksum information as the source of truth.
 
-| System | Package |
-| --- | --- |
-| macOS | `.dmg`: `-arm64` for Apple silicon, `-amd64` for Intel, or the one with no suffix for both (about twice the size) |
-| Windows (AMD64, ARM64) | setup executable |
-| Linux (AMD64, ARM64) | `.deb` (`sudo apt install ./lazygitgo_*.deb`) or archive |
-
-**macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
+Install [Git](https://git-scm.com/) to use ugitgo. For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj). To make your own build, see [Build from source](#build-from-source).
 
 Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
@@ -243,7 +245,7 @@ Details: [operation recovery, history and assisted review](docs/guide.md#operati
 Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 
 ```sh
-git clone https://github.com/FleetingEcho/lazygitGo.git
+git clone https://github.com/misswell/lazygitGo.git
 cd lazygitGo
 ```
 
@@ -270,5 +272,5 @@ New UI strings go through `tr(...)` and need a translation in every catalog unde
 
 <p align="center">
   <a href="LICENSE">MIT License</a> · Built with <a href="https://github.com/egoist/mygo">MyGo</a> and <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> ·
-  <a href="https://github.com/FleetingEcho/lazygitGo/issues">Report an issue</a>
+  <a href="https://github.com/misswell/lazygitGo/issues">Report an issue</a>
 </p>

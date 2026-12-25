@@ -135,6 +135,12 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 type jjFakeSession struct{ repository.Session }
 
 func (jjFakeSession) JJ() bool { return true }
+func (s jjFakeSession) BranchCommits(ctx context.Context, branch string, limit int) ([]repository.Commit, error) {
+	return requireBranchCommitsSession(s.Session).BranchCommits(ctx, branch, limit)
+}
+func (s jjFakeSession) SearchCommits(ctx context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
+	return requireCommitSearchSession(s.Session).SearchCommits(ctx, filter)
+}
 
 // History is jj's own list. The branch filter that commit pages open with would
 // give it to Git, which has neither the working copy nor the change IDs; the

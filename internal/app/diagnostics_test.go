@@ -96,7 +96,7 @@ func TestNextStartTellsOfACrash(t *testing.T) {
 	s.tellOfCrash()
 	redraw()
 	tt.Frame()
-	if !tt.HasText("lazygitGo closed unexpectedly last time") || !tt.HasText("Export diagnostics") {
+	if !tt.HasText("ugitgo closed unexpectedly last time") || !tt.HasText("Export diagnostics") {
 		t.Fatalf("not told: %q", tt.Texts())
 	}
 }

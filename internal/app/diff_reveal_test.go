@@ -18,6 +18,7 @@ func TestOpeningACommitFileShowsItsChange(t *testing.T) {
 	for _, whole := range []bool{false, true} {
 		for _, split := range []bool{false, true} {
 			a, tester, updated := realCommandHarness(t)
+			useClassicRegressionLayout(t, a)
 			git := func(args ...string) {
 				if out, err := exec.Command("git", append([]string{"-C", a.snapshot.Root}, args...)...).CombinedOutput(); err != nil {
 					t.Fatal(string(out))

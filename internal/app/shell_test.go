@@ -28,7 +28,7 @@ func TestShellStartsOnThePicker(t *testing.T) {
 	}
 	wanted := []string{"Home", "New tab", "Check for updates",
 		"Minimize window", "Maximize window", "Full screen", "Close window"}
-	wanted = append(wanted, "Ready when you are.", "lazygitgo <path>")
+	wanted = append(wanted, "Ready when you are.", "ugitgo <path>")
 	for _, want := range wanted {
 		if _, found := tt.Find(want); !found {
 			t.Errorf("the window chrome lost %q: %v", want, tt.Texts())
@@ -812,6 +812,8 @@ func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 
 func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	tester := h.tester
 	repositoryTab := &tab{app: h.app}
 	main := repository.Worktree{Name: "project", Path: nativePath("/work/project"), Branch: "main", Current: true, Main: true}
@@ -996,7 +998,7 @@ func TestShellTabColorSurvivesFullReopen(t *testing.T) {
 func TestShellViewsFollowTheirSignals(t *testing.T) {
 	s, tt, updated := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project"), Branch: "main"})
 	openShellRepo(t, s, tt, updated, nativePath("/work/project"))
-	if !tt.HasText("Fetch") || !tt.HasText("Workspace") {
+	if _, ok := tt.Find("Repository header"); !ok || !tt.HasText("Workspace") {
 		t.Fatalf("the repository page did not draw: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyT)

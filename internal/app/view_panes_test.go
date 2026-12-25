@@ -8,8 +8,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestSidebarDividerResizesTheWorkspace(t *testing.T) {
+// useClassicRegressionLayout switches an app through the real ClassicLayout
+// setting for tests that assert the original shell, panels and animations.
+func useClassicRegressionLayout(t *testing.T, a *app) {
+	t.Helper()
+	a.settings.ClassicLayout = true
+	a.syncClassicLayout()
+}
+
+func paneClassicTestApp(t *testing.T) *harness {
+	t.Helper()
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
+	return h
+}
+
+func TestSidebarDividerResizesTheWorkspace(t *testing.T) {
+	h := paneClassicTestApp(t)
 
 	before := h.app.navPaneWidth
 	// The divider is the split's line, one DIP wide, islandGap/2 in from the
@@ -30,7 +46,7 @@ func TestSidebarDividerResizesTheWorkspace(t *testing.T) {
 }
 
 func TestPaneTogglesStayAtTheTopRightAndRestoreAtTheZeroEdge(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	collapse, ok := h.tester.Find("Collapse workspace sidebar")
 	if !ok {
 		t.Fatal("the workspace sidebar has no collapse control")
@@ -66,7 +82,7 @@ func TestPaneTogglesStayAtTheTopRightAndRestoreAtTheZeroEdge(t *testing.T) {
 }
 
 func TestWorkspacePanelsCollapseAndRestore(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 
 	collapse, ok := h.tester.Find("Collapse workspace sidebar")
 	if !ok {
@@ -135,7 +151,7 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 
 	for _, page := range pages {
 		t.Run(page.name, func(t *testing.T) {
-			h := menuTestApp(t)
+			h := paneClassicTestApp(t)
 			h.app.workspaceTab = page.section
 			h.refresh()
 			if !h.tester.HasText(page.title) {
@@ -166,7 +182,7 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 }
 
 func TestBranchesCommitListCollapsesAndRestores(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	h.app.workspaceTab = sectionBranches
 	h.refresh()
 
@@ -191,7 +207,7 @@ func TestBranchesCommitListCollapsesAndRestores(t *testing.T) {
 // places each host after the previous rail, so adding the earlier lanes again
 // makes inner rails wider and pushes their content and icons out of alignment.
 func TestNestedCollapsedPanesUseIdenticalRails(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	h.app.workspaceTab = sectionBranches
 	h.app.navPaneCollapsed = true
 	h.app.workspacePaneCollapsed[sectionBranches] = true
@@ -243,7 +259,7 @@ func TestNestedCollapsedPanesUseIdenticalRails(t *testing.T) {
 }
 
 func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	h.app.workspaceTab = sectionHistory
 	h.refresh()
 	if err := h.tester.Click("Collapse list pane"); err != nil {
@@ -267,7 +283,7 @@ func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
 // The button of a collapsed pane is level with the one that collapsed it, and
 // so with those of the open panes beside it.
 func TestCollapsedPaneButtonsAreLevelWithTheHeaders(t *testing.T) {
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	h.app.workspaceTab = sectionReflog
 	h.refresh()
 	for _, pane := range []string{"list pane", "workspace sidebar"} {
@@ -296,7 +312,7 @@ func TestCollapsedBranchCommitsRailKeepsItsTopBorder(t *testing.T) {
 	// Only a pane that slides clips what it holds.
 	paneCollapseDuration = 200 * time.Millisecond
 	t.Cleanup(func() { paneCollapseDuration = 0 })
-	h := menuTestApp(t)
+	h := paneClassicTestApp(t)
 	h.tester.Resize(1700, 800)
 	h.app.workspaceTab = sectionBranches
 	h.refresh()

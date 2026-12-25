@@ -22,6 +22,9 @@ func (a *app) beginAddSubmodule() {
 		}, func() {
 			a.selectedSubmodule = selectedSubmoduleIndex(a.snapshot.Submodules, path)
 			a.syncSubmoduleRow()
+			if a.professionalShellActive() && a.workspaceTab != sectionSubmodules {
+				a.setWorkspaceTab(sectionSubmodules)
+			}
 			a.submoduleName = ""
 			a.submodulePath = ""
 			a.submoduleURL = ""
@@ -191,7 +194,12 @@ func (a *app) submoduleListRows() {
 	ui.Show(live(func() bool { return len(a.visibleSubmodules()) == 0 }), func() {
 		listSearchEmpty("No submodules match this search")
 	}, func() {
-		a.submoduleList.Chosen = a.selectSubmoduleRow
+		a.submoduleList.Chosen = func(row int) {
+			a.selectSubmoduleRow(row)
+			if a.professionalAuxShown() {
+				a.setWorkspaceTab(sectionSubmodules)
+			}
+		}
 		list := a.keyboardList(&a.submoduleList, func() []repository.Submodule {
 			rows := a.visibleSubmodules()
 			items := make([]repository.Submodule, 0, len(rows))

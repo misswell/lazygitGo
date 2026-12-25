@@ -47,6 +47,8 @@ func (a *app) allowsRepositoryShortcut(command keyboardCommand) bool {
 		switch command.keys {
 		case "f", "b", "e", "y", "Y", "r", "R", "Alt+J", "Alt+K":
 			return true
+		case "Space":
+			return a.jjMode()
 		}
 		return false
 	case "History and graph", "Historical files":

@@ -39,6 +39,7 @@ func TestDiffTabsCanBeTurnedOff(t *testing.T) {
 func TestBlameOfACommitFileWithoutDiffTabs(t *testing.T) {
 	commitHash := "c2c2c2c2"
 	h, calls := menuTestAppWithCalls(t)
+	useClassicRegressionLayout(t, h.app)
 	useRealCodeWorkspace(t, h, map[string]string{"one.txt": "current\n"})
 	h.app.session = &codeBlameTestSession{
 		fakeSession: fakeSession{calls: calls},

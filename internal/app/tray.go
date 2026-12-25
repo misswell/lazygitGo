@@ -163,7 +163,7 @@ func (s *shell) syncTrayMenu(force bool) {
 // trayMenu shows actions for the window, recent repositories, settings,
 // updates and quitting.
 func trayMenu() *mygo.Menu {
-	open := &mygo.MenuItem{Label: tr("Open lazygitGo"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
+	open := &mygo.MenuItem{Label: tr("Open ugitgo"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 		showMainWindow()
 	})}
 	quit := &mygo.MenuItem{Label: tr("Quit"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {

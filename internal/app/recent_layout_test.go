@@ -16,6 +16,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 		recentRepository{Path: firstPath, Branch: "main"},
 		recentRepository{Path: secondPath, Branch: "topic"},
 	)
+	openClassicHomeFromMoreTools(t, tt)
 	path, pathOK := tt.Find("Folder path")
 	first, firstOK := tt.Find(firstLabel)
 	second, secondOK := tt.Find(secondLabel)
@@ -66,6 +67,7 @@ func TestHomeRecentSelectionUsesThemeText(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
 			a, tt, _ := recentTester(t, recentRepository{Path: "/work/project", Name: "Sample project"})
+			openClassicHomeFromMoreTools(t, tt)
 			if !dark {
 				a.settings.Theme = "System"
 				a.changed()
@@ -86,6 +88,7 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 				recentRepository{Path: "/work/first", EditorOnly: true},
 				recentRepository{Path: "/work/second", EditorOnly: true},
 			)
+			openClassicHomeFromMoreTools(t, tt)
 			a.pickerStacked = stacked
 			a.changed()
 			tt.Resize(1024, 940)
@@ -93,7 +96,7 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 
 			// The list's footer reports how many cards it shows.
 			footer, ok := tt.Find("2 folders")
-			pageFooter, pageOK := tt.Find("lazygitgo <path>")
+			pageFooter, pageOK := tt.Find("ugitgo <path>")
 			if !ok || !pageOK || pageFooter.Y-footer.Y > 80 || pageFooter.Y-footer.Y < 30 {
 				t.Fatalf("list footer should be near the bottom of the page: list=%+v page=%+v", footer, pageFooter)
 			}
@@ -122,6 +125,7 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 	for _, stacked := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stacked=%t", stacked), func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
+			openClassicHomeFromMoreTools(t, tt)
 			a.pickerStacked = stacked
 			a.changed()
 			tt.Resize(1024, 940)
@@ -156,6 +160,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 	for _, stacked := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stacked=%t", stacked), func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
+			openClassicHomeFromMoreTools(t, tt)
 			a.pickerStacked = stacked
 			a.changed()
 			tt.Frame()

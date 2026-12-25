@@ -121,6 +121,110 @@ type paneEntry struct {
 	list bool
 }
 
+// professionalKeyboardFramePane reports whether id is a professional-shell
+// frame that contains raw toolkit buttons as well as recorded ones. Those
+// frames use one native focus group instead of the classic custom bar rows.
+func (a *app) professionalKeyboardFramePane(id string) bool {
+	if a == nil || a.settings.ClassicLayout || a.jjMode() {
+		return false
+	}
+	switch id {
+	case "toolbar":
+		return a.professionalShellActive()
+	case "status":
+		return a.professionalShellActive() || a.state == stateEmpty
+	}
+	return false
+}
+
+// professionalKeyboardFrameStop reports whether el is a recorded control
+// inside one of the professional native focus groups.
+func (a *app) professionalKeyboardFrameStop(el ui.Element) bool {
+	return a.professionalKeyboardFrameRect(el.Bounds())
+}
+
+// professionalKeyboardFrameRect reports whether r lies in one of the
+// professional native focus groups' frame panes.
+func (a *app) professionalKeyboardFrameRect(r ui.Rect) bool {
+	if r.W <= 0 || r.H <= 0 {
+		return false
+	}
+	for _, id := range []string{"toolbar", "status"} {
+		if !a.professionalKeyboardFramePane(id) {
+			continue
+		}
+		if frame, ok := a.keyboardRects[id]; ok && frame.W > 0 && frame.H > 0 &&
+			(contains(frame, r) || centerIn(frame, r)) {
+			return true
+		}
+	}
+	return false
+}
+
+// professionalKeyboardFrameButtons lists the recorded controls inside a
+// professional frame, in reading order.
+func (a *app) professionalKeyboardFrameButtons(id string) []int {
+	frame, ok := a.keyboardRects[id]
+	if !ok || frame.W <= 0 || frame.H <= 0 {
+		return nil
+	}
+	var out []int
+	for i, b := range a.buttons {
+		if b.rect.W <= 0 || b.rect.H <= 0 {
+			continue
+		}
+		if contains(frame, b.rect) || centerIn(frame, b.rect) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// focusProfessionalKeyboardFrame enters a native focus group at its first or
+// last recorded control. The group itself is a TabStop(false) container, so
+// focusing that container leaves Left and Right without an owner until another
+// Tab moves into one of its real buttons.
+func (a *app) focusProfessionalKeyboardFrame(id string, delta int) bool {
+	buttons := a.professionalKeyboardFrameButtons(id)
+	if delta < 0 {
+		slices.Reverse(buttons)
+	}
+	for _, i := range buttons {
+		if a.tryButton(i) {
+			return true
+		}
+	}
+	return false
+}
+
+// focusProfessionalKeyboardFrameAt enters a professional frame at the recorded
+// control nearest the column an arrow came from.
+func (a *app) focusProfessionalKeyboardFrameAt(id string, at ui.Rect) bool {
+	type candidate struct {
+		index int
+		dist  float32
+	}
+	buttons := a.professionalKeyboardFrameButtons(id)
+	candidates := make([]candidate, 0, len(buttons))
+	center := at.X + at.W/2
+	for _, i := range buttons {
+		r := a.buttons[i].rect
+		candidates = append(candidates, candidate{
+			index: i,
+			dist:  abs32(r.X + r.W/2 - center),
+		})
+	}
+	slices.SortStableFunc(candidates, func(x, y candidate) int {
+		return cmp.Compare(x.dist, y.dist)
+	})
+	for _, c := range candidates {
+		if a.tryButton(c.index) {
+			return true
+		}
+	}
+	return false
+}
+
 // layoutItem is a stop, a pane or a group where it sits now.
 type layoutItem struct {
 	rect     ui.Rect
@@ -330,6 +434,13 @@ func (a *app) stopKey(stop *keyStop, event ui.KeyEvent) bool {
 		return false
 	}
 	a.layoutKeys()
+	// The professional header and status strip are native focus groups. Let
+	// their recorded controls share Left and Right with the raw buttons beside
+	// them, and let Tab leave the group instead of returning to the older
+	// custom bar cycle.
+	if a.professionalKeyboardFrameStop(stop.el) && (tab || dir != nil && dir.dy == 0) {
+		return false
+	}
 	i := a.stopIndex(stop.el)
 	row := a.rowIndexOf(i)
 	if i < 0 || row < 0 {

@@ -201,7 +201,7 @@ func (a *app) commandLogEmpty(user, keys, filtered bool) {
 	message := tr("No commands in this section yet.")
 	hint := tr("Your configured and one-off commands appear in Your commands.")
 	if !user {
-		hint = tr("Git actions from lazygitGo appear in Background Git commands.")
+		hint = tr("Git actions from ugitgo appear in Background Git commands.")
 	}
 	if keys {
 		hint = tr("Every key you press that runs an action is recorded here, with the action it ran.")

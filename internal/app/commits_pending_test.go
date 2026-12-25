@@ -71,6 +71,7 @@ func TestShellIdleWorkspaceDoesNotRepaintOrFlash(t *testing.T) {
 	page.app.workspaceTab = sectionHistory
 	redraw()
 	tester.Frame()
+	finishFrames(tester)
 	pixels := append([]byte(nil), tester.Image().Pix...)
 
 	for frame := 1; frame <= 20; frame++ {

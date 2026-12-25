@@ -114,6 +114,7 @@ func TestKeyboardOnlyNextSectionReachesTheLastSection(t *testing.T) {
 func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
+	a.settings.ClassicLayout = true
 	a.recentRepositories = []recentRepository{{Path: "/w/project", LastOpened: timeNow()}}
 	tt := ui.NewTester(a.view, 1280, 800)
 	t.Cleanup(tt.Close)
@@ -227,6 +228,8 @@ func TestKeyboardOnlyShortcutRecordsAreSpecific(t *testing.T) {
 func TestKeyboardOnlySidebarRightEntersPageAndLeftReturns(t *testing.T) {
 	for _, tab := range []int{sectionOverview, sectionChanges} {
 		h := menuTestApp(t)
+		useClassicRegressionLayout(t, h.app)
+		h.refresh()
 		h.app.fileTreeMode = false
 		h.app.setWorkspaceTab(tab)
 		h.refresh()
@@ -275,6 +278,8 @@ func TestKeyboardOnlyRightEntersAnEmptyChangesPage(t *testing.T) {
 		"one files": {{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}},
 	} {
 		h, _ := changesTestApp(t, files)
+		useClassicRegressionLayout(t, h.app)
+		h.refresh()
 		h.app.fileTreeMode = false
 		h.refresh()
 		h.app.keyboardFocus = "sidebar"
@@ -331,6 +336,8 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 // Right and Left walk a page's panes: sidebar -> list -> diff and back.
 func TestKeyboardOnlyArrowsWalkListToDiffAndBack(t *testing.T) {
 	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.fileTreeMode = false
 	h.refresh()
 	frames := func() { h.refresh(); h.refresh(); h.refresh() }
@@ -369,6 +376,8 @@ func TestKeyboardParentFollowsWhereTheFocusCameFrom(t *testing.T) {
 // cards by position and Left from the leftmost one returns to the sidebar.
 func TestKeyboardOnlyOverviewCardsTakeTheArrows(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.setWorkspaceTab(sectionOverview)
 	h.refresh()
 	frames := func() { h.refresh(); h.refresh(); h.refresh() }
@@ -472,6 +481,8 @@ func TestKeyboardOnlyUpClimbsButtonRowsAndDownReturns(t *testing.T) {
 // walks them and on to the diff tabs, and Up climbs the rows one by one.
 func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.selectedCommit = 0
 	h.refresh()
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })

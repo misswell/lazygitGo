@@ -65,6 +65,10 @@ func TestShowWholeFileOnTheChangesPage(t *testing.T) {
 	a = shell.activeApp()
 	settle("the repository", func() bool { return a.state == stateReady })
 	a.setWorkspaceTab(sectionChanges)
+	a.professionalPendingEnterIndexMode()
+	if !a.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
 	settle("the diff", loaded)
 	middle := "line 30"
 	if strings.Contains(a.diffPatch, middle) || !a.diffState.LineSelection {

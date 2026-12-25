@@ -465,7 +465,11 @@ func (a *app) requestDiffEditBase(path string) {
 			if state.based && state.base == text {
 				return
 			}
+			// Replacing the viewer for a changed base must not drop the
+			// caret when the user is already typing in it.
+			refocus := state.focus || a.diffEditorFocused()
 			state.base, state.based, state.diff = text, true, nil
+			state.focus = refocus
 		})
 	}()
 }
@@ -584,6 +588,11 @@ func (a *app) diffEditPane(path string) {
 					if a.diffEdit.focus {
 						a.diffEdit.focus = false
 						view.diff.Focus()
+						// The read-only diff asked for focus recovery before
+						// this editor mounted; the editor now owns the keys.
+						if a.keyboardFocus == "diff" {
+							a.keyboardFocus = ""
+						}
 						redraw()
 					}
 					// With the last change typed away, folding would leave

@@ -19,6 +19,12 @@ func (a *app) reviewHunkActionsAvailable(state *editor.DiffState) bool {
 		!a.canMutateGitWorkspace() || a.actionBusy || a.session == nil {
 		return false
 	}
+	// Selection mode already shows the hunk actions above the diff. The
+	// floating bar repeats them over the first change, where it can cover the
+	// line-number gutter of a narrow split pane and take the click.
+	if a.hunkMode || a.lineSelectMode {
+		return false
+	}
 	if state != a.diffState {
 		// The editor's own viewer, once it has been made again from the file:
 		// its changes are the unstaged ones.

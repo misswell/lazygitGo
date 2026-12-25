@@ -986,7 +986,7 @@ func (a *app) hookRows() {
 					ui.Row().Style(s.NoShrink(true), s.Gap(4)).Children(func() {
 						flatIconButton("Install in Git", "Run this hook in this repository's Git hooks too, so the command line and agents are checked", gitInitIcon, 14, 5,
 							func() bool { return !a.gitCanInstall(h) }, func() { a.confirmInstallHookInGit(h) })
-						flatIconButton("Remove from Git", "Take this hook out of this repository's Git hooks. It keeps working in lazygitGo.", abortIcon, 14, 5,
+						flatIconButton("Remove from Git", "Take this hook out of this repository's Git hooks. It keeps working in ugitgo.", abortIcon, 14, 5,
 							func() bool { return !a.gitCanRemove(h) }, func() { a.confirmRemoveHookFromGit(h) })
 						flatIconButton("Test hook", "Run only this hook on the current branch and see what it says", playIcon, 14, 5,
 							func() bool { trackUI(); return !a.hooksAvailable() }, func() { a.openHookTest(&h) })

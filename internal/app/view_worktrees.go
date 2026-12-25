@@ -1362,7 +1362,7 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		if !worktree.Current && !worktree.Missing {
-			iconTextButtonState("Open worktree", "Open this worktree in a new lazygitGo tab, or focus its existing tab (O)", folderOpenIcon,
+			iconTextButtonState("Open worktree", "Open this worktree in a new ugitgo tab, or focus its existing tab (O)", folderOpenIcon,
 				true, busy, a.openSelectedWorktree)
 			toolbarSeparator()
 		}

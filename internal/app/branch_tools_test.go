@@ -16,6 +16,12 @@ type branchToolsTestSession struct {
 	notes  map[string]string
 }
 
+func (s branchToolsTestSession) BranchCommits(ctx context.Context, branch string, limit int) ([]repository.Commit, error) {
+	return requireBranchCommitsSession(s.Session).BranchCommits(ctx, branch, limit)
+}
+func (s branchToolsTestSession) SearchCommits(ctx context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
+	return requireCommitSearchSession(s.Session).SearchCommits(ctx, filter)
+}
 func (s branchToolsTestSession) UpdateAllBranches(context.Context) (repository.BranchUpdates, error) {
 	return repository.BranchUpdates{Updated: []string{"main"}}, nil
 }

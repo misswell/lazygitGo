@@ -15,8 +15,8 @@ import (
 // hookRepo gives the real-session harness a remote and two commits to push.
 func hookRepo(t *testing.T) (*app, *harness, func(args ...string) string) {
 	t.Helper()
-	a, tt, updated := realCommandHarness(t)
-	h := &harness{app: a, tester: tt, updates: updated}
+	s, a, tt, updated := realCommandHarnessShell(t)
+	h := &harness{app: a, shell: s, tester: tt, updates: updated}
 	root, remote := a.snapshot.Root, t.TempDir()
 	a.stopRepositoryWatch()
 	git := func(args ...string) string {
@@ -156,6 +156,11 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 	a, h, _ := hookRepo(t)
 	a.openSettingsSection(settingsPageHooks)
 	h.refresh()
+	page := h.shell.settingsTab()
+	if page == nil || h.shell.activeTab() != page || page.repository() || page.app.settingsTab == nil {
+		t.Fatal("Hooks settings did not open as the real shell Settings tab")
+	}
+	settings := page.app
 	for _, want := range []string{"Hooks", "Run hooks", "Add hook", "Show authors and co-authors"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("missing %q in %q", want, h.tester.Texts())
@@ -163,17 +168,17 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 	}
 
 	// A new hook of a kind: the form is filled from the template, then saved.
-	a.openHookForm(-1, hooks.KindCount)
-	a.settingsUI.hookForm.rules[0].value = "total >"
-	a.submitHookForm()
-	if a.settingsUI.hookForm.err == "" || !a.settingsUI.hookForm.open {
+	settings.openHookForm(-1, hooks.KindCount)
+	settings.settingsUI.hookForm.rules[0].value = "total >"
+	settings.submitHookForm()
+	if settings.settingsUI.hookForm.err == "" || !settings.settingsUI.hookForm.open {
 		t.Fatal("a broken expression was accepted")
 	}
-	a.settingsUI.hookForm.rules[0].value, a.settingsUI.hookForm.name = "total > 5", "Small pushes"
-	a.submitHookForm()
-	list := a.settings.Hooks
-	if a.settingsUI.hookForm.open || len(list) != len(hooks.Defaults())+1 {
-		t.Fatalf("saved %d hooks, form open %v", len(list), a.settingsUI.hookForm.open)
+	settings.settingsUI.hookForm.rules[0].value, settings.settingsUI.hookForm.name = "total > 5", "Small pushes"
+	settings.submitHookForm()
+	list := settings.settings.Hooks
+	if settings.settingsUI.hookForm.open || len(list) != len(hooks.Defaults())+1 {
+		t.Fatalf("saved %d hooks, form open %v", len(list), settings.settingsUI.hookForm.open)
 	}
 	added := list[len(list)-1]
 	if added.Name != "Small pushes" || !added.Enabled || added.Rules[0].Expr != "total > 5" || added.ID == "" {
@@ -185,37 +190,43 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 	}
 
 	// Edit it, turn it off and on, remove it.
-	a.openHookForm(len(list)-1, "")
-	if len(a.settingsUI.hookForm.rules) != 1 || a.settingsUI.hookForm.rules[0].value != "total > 5" {
-		t.Fatalf("form = %+v", a.settingsUI.hookForm)
+	settings.openHookForm(len(list)-1, "")
+	if len(settings.settingsUI.hookForm.rules) != 1 || settings.settingsUI.hookForm.rules[0].value != "total > 5" {
+		t.Fatalf("form = %+v", settings.settingsUI.hookForm)
 	}
-	a.settingsUI.hookForm.rules[0].value, a.settingsUI.hookForm.severity = "total > 9", hooks.Block
-	a.submitHookForm()
-	got := a.settings.Hooks[len(a.settings.Hooks)-1]
-	if got.ID != added.ID || got.Rules[0].Expr != "total > 9" || got.Severity != hooks.Block || len(a.settings.Hooks) != len(list) {
+	settings.settingsUI.hookForm.rules[0].value, settings.settingsUI.hookForm.severity = "total > 9", hooks.Block
+	settings.submitHookForm()
+	got := settings.settings.Hooks[len(settings.settings.Hooks)-1]
+	if got.ID != added.ID || got.Rules[0].Expr != "total > 9" || got.Severity != hooks.Block || len(settings.settings.Hooks) != len(list) {
 		t.Fatalf("edited = %+v", got)
 	}
-	a.setHookEnabled(added.ID, false)
-	if a.settings.Hooks[len(a.settings.Hooks)-1].Enabled {
+	settings.setHookEnabled(added.ID, false)
+	if settings.settings.Hooks[len(settings.settings.Hooks)-1].Enabled {
 		t.Fatal("still on")
 	}
-	if got := a.activePushHooks("main"); len(got) != 1 {
+	if got := settings.activePushHooks("main"); len(got) != 1 {
 		t.Fatalf("active = %d, want only the built-in authors check", len(got))
 	}
-	a.removeHook(added.ID)
-	if len(a.settings.Hooks) != len(hooks.Defaults()) {
-		t.Fatalf("hooks after removal: %d", len(a.settings.Hooks))
+	settings.removeHook(added.ID)
+	if len(settings.settings.Hooks) != len(hooks.Defaults()) {
+		t.Fatalf("hooks after removal: %d", len(settings.settings.Hooks))
 	}
 	// Removing every hook keeps the list empty rather than restoring the defaults.
-	for _, hk := range slices.Clone(a.settings.Hooks) {
-		a.removeHook(hk.ID)
+	for _, hk := range slices.Clone(settings.settings.Hooks) {
+		settings.removeHook(hk.ID)
 	}
-	if a.settings.Hooks == nil || len(a.settings.Hooks) != 0 || len(a.activePushHooks("main")) != 0 {
-		t.Fatalf("emptied list = %#v", a.settings.Hooks)
+	if settings.settings.Hooks == nil || len(settings.settings.Hooks) != 0 || len(settings.activePushHooks("main")) != 0 {
+		t.Fatalf("emptied list = %#v", settings.settings.Hooks)
 	}
 	h.refresh()
 	if !h.tester.HasText("No hooks yet") {
 		t.Fatalf("empty state missing: %q", h.tester.Texts())
+	}
+	settings.closeSettings()
+	h.shell.applyPending()
+	h.refresh()
+	if h.shell.activeTab() != h.shell.tabOf(a) || a.settings.Hooks == nil || len(a.settings.Hooks) != 0 {
+		t.Fatalf("closing Settings did not return the saved hooks: active=%v hooks=%#v", h.shell.activeTab(), a.settings.Hooks)
 	}
 }
 
@@ -300,11 +311,16 @@ func TestHooksAddButtonOpensTheGallery(t *testing.T) {
 	a, h, _ := hookRepo(t)
 	a.openSettingsSection(settingsPageHooks)
 	h.refresh()
+	page := h.shell.settingsTab()
+	if page == nil || h.shell.activeTab() != page || page.repository() || page.app.settingsTab == nil {
+		t.Fatal("Hooks settings did not open as the real shell Settings tab")
+	}
+	settings := page.app
 	if err := h.tester.Click("Add hook"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !a.settingsUI.hookForm.gallery {
+	if !settings.settingsUI.hookForm.gallery {
 		t.Fatal("the click did not reach the button")
 	}
 	if !h.tester.HasText("Add a hook") || !h.tester.HasText("Commit message format") {
@@ -314,24 +330,31 @@ func TestHooksAddButtonOpensTheGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if a.settingsUI.hookForm.gallery || !a.settingsUI.open {
-		t.Fatalf("closing the list: gallery=%v settings open=%v", a.settingsUI.hookForm.gallery, a.settingsUI.open)
+	if settings.settingsUI.hookForm.gallery || !settings.settingsUI.open {
+		t.Fatalf("closing the list: gallery=%v settings open=%v", settings.settingsUI.hookForm.gallery, settings.settingsUI.open)
 	}
 	// Escape closes the dialog first and Settings only on the next press.
-	a.settingsUI.hookForm.gallery = true
+	settings.settingsUI.hookForm.gallery = true
 	h.refresh()
 	h.tester.Key(0, ui.KeyEscape)
 	h.refresh()
-	if a.settingsUI.hookForm.gallery || !a.settingsUI.open {
-		t.Fatalf("escape: gallery=%v settings open=%v", a.settingsUI.hookForm.gallery, a.settingsUI.open)
+	if settings.settingsUI.hookForm.gallery || !settings.settingsUI.open {
+		t.Fatalf("escape: gallery=%v settings open=%v", settings.settingsUI.hookForm.gallery, settings.settingsUI.open)
 	}
 	// A click outside the dialog closes it alone.
-	a.settingsUI.hookForm.gallery = true
+	settings.settingsUI.hookForm.gallery = true
 	h.refresh()
-	h.tester.ClickAt(ui.Point{X: 5, Y: 5})
+	dialog, ok := h.tester.AccessByRole(ui.RoleDialog, tr("Hooks"))
+	if !ok {
+		t.Fatal("the hook gallery did not render")
+	}
+	h.tester.ClickAt(ui.Point{X: dialog.Bounds.X / 2, Y: dialog.Bounds.Y + dialog.Bounds.H/2})
 	h.refresh()
-	if a.settingsUI.hookForm.gallery || !a.settingsUI.open {
-		t.Fatalf("outside: gallery=%v settings open=%v", a.settingsUI.hookForm.gallery, a.settingsUI.open)
+	if settings.settingsUI.hookForm.gallery || !settings.settingsUI.open {
+		t.Fatalf("outside: gallery=%v settings open=%v", settings.settingsUI.hookForm.gallery, settings.settingsUI.open)
+	}
+	if h.shell.activeTab() != page || !h.tester.HasText("Run hooks") {
+		t.Fatal("closing the gallery did not leave the real Settings tab open")
 	}
 }
 

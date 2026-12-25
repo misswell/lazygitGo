@@ -54,6 +54,50 @@ type commitQuery struct {
 	// shift is how many newer rows the read in flight puts above matches, for
 	// the list to be scrolled by so that its rows stay where they are.
 	shift int
+	// historyGraph caches the History list's lane layout without disturbing
+	// the Graph page's own cache.
+	historyGraph historyGraphLayoutCache
+	// authorsGeneration records the repository generation whose author
+	// choices the History quick menu already requested.
+	authorsGeneration uint64
+	// panePercent is History's own list/detail split, starting at the
+	// 765-DIP reference list in a 1864-DIP window without changing the shared
+	// pixel width other pages use.
+	panePercent float32
+	// paneSplitPercent is the current split percentage after accounting for an
+	// open auxiliary drawer. Keeping the measured host and base widths lets a
+	// drawer toggle preserve the History list's pixel width instead of shrinking
+	// its percentage share.
+	paneSplitPercent     float32
+	paneSplitHostWidth   float32
+	paneSplitWindowWidth float32
+	paneSplitReady       bool
+	// order is History's explicit walk order. Zero keeps the repository's
+	// natural order so existing History reads stay untouched until the user
+	// chooses Date or Topological order from the History toolbar.
+	order repository.CommitOrder
+	// trace is History's own graph highlight, independent of the Graph page.
+	trace graphTraceState
+	// fileSearchOpen, fileSearchQuery and fileSearchFocus are History's
+	// wildcard file search in the right-hand commit detail pane.
+	fileSearchOpen  bool
+	fileSearchQuery string
+	fileSearchFocus ui.Element
+	// filePreview is the left-hand commit file diff preview. Keeping it in
+	// History's query makes filter resets and filter changes clear it in one
+	// place instead of leaking a stale diff into another result set.
+	filePreview historyFilePreview
+}
+
+// historyFilePreview remembers the file diff that temporarily replaces the
+// History list, together with the selection and scroll position it must
+// restore when the preview is closed.
+type historyFilePreview struct {
+	open        bool
+	commit      repository.Commit
+	file        repository.CommitFile
+	savedCommit int
+	savedFirst  int
 }
 
 // stop ends the read in flight, and Git with it.
@@ -68,7 +112,7 @@ func (q *commitQuery) stop() {
 // snapshot's commits: a filter leaves some commit out, or the Graph asks for
 // every branch.
 func (q *commitQuery) narrows() bool {
-	return q.all || commitFilterNarrows(q.applied)
+	return q.all || q.order != 0 || commitFilterNarrows(q.applied)
 }
 
 // reset drops the query and the read it had in flight, showing every commit
@@ -86,6 +130,13 @@ func (q *commitQuery) reset() {
 	q.defaulted = false
 	q.all = false
 	q.pending = false
+	q.historyGraph = historyGraphLayoutCache{}
+	q.order = 0
+	q.trace = graphTraceState{}
+	q.fileSearchOpen = false
+	q.fileSearchQuery = ""
+	q.fileSearchFocus = ui.Element{}
+	q.filePreview = historyFilePreview{}
 	q.stop()
 }
 
@@ -146,6 +197,7 @@ func normalizeCommitFilter(filter repository.CommitFilter) repository.CommitFilt
 		Symmetric:           filter.Symmetric && len(strings.Fields(filter.Base)) == 1 && strings.TrimSpace(filter.Raw) == "",
 		Raw:                 strings.Join(strings.Fields(filter.Raw), " "),
 		IncludeInternalRefs: filter.IncludeInternalRefs && branch == "",
+		Order:               filter.Order,
 	}
 }
 
@@ -167,7 +219,8 @@ func commitFiltersEqual(left, right repository.CommitFilter) bool {
 		left.Branch == right.Branch && left.IncludeInternalRefs == right.IncludeInternalRefs &&
 		left.Since.Equal(right.Since) && left.Until.Equal(right.Until) &&
 		left.NoMerges == right.NoMerges && left.Base == right.Base &&
-		left.Walk == right.Walk && left.Symmetric == right.Symmetric && left.Raw == right.Raw
+		left.Walk == right.Walk && left.Symmetric == right.Symmetric && left.Raw == right.Raw &&
+		left.Order == right.Order
 }
 
 // currentBranchName names the branch checked out as the filter names it: the
@@ -403,6 +456,11 @@ func (a *app) applyCommitFilter() {
 	target := a.filterTarget
 	query := a.commitQueryFor(target)
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	if target == sectionHistory {
+		// A new result set must not keep a file preview or its file finder
+		// from the previous filter.
+		a.resetHistoryFilePreview()
+	}
 	normalized := normalizeCommitFilter(query.draft)
 	changed := !commitFiltersEqual(query.applied, normalized)
 	query.applied = normalized
@@ -533,6 +591,9 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 	}
 	if !graphQuery {
 		filter.IncludeInternalRefs = false
+		if len(targets) == 1 && targets[0] == sectionHistory && query.order != 0 {
+			filter.Order = query.order
+		}
 	}
 	if filter.Limit <= 0 {
 		filter.Limit = query.limit
@@ -635,6 +696,11 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			}
 			cancel()
 		}()
+		if len(targets) == 1 && targets[0] == sectionHistory && len(historyQueryTerms(filter.Query)) > 1 {
+			commits, err := a.searchHistoryCommitFilter(ctx, session, filter, true)
+			publish(commits, err, false, false)
+			return
+		}
 		if progressive, ok := session.(repository.ProgressiveCommitSession); ok {
 			// The last page shown early. The finished list only brings the line
 			// counts in when it is the same commits; otherwise (the co-authored
@@ -651,9 +717,96 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			}
 			return
 		}
-		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
+		commits, err := a.searchHistoryCommitFilter(ctx, session, filter, len(targets) == 1 && targets[0] == sectionHistory)
 		publish(commits, err, false, false)
 	}()
+}
+
+// searchHistoryCommitFilter runs a History read. A query with "|" separated
+// terms is an OR search over real repository reads; each term is read from
+// the same branch/author/date/path scope and the results are merged by hash
+// before the requested page is cut. Other reads keep the existing single
+// SearchCommits path.
+func (a *app) searchHistoryCommitFilter(ctx context.Context, session repository.Session,
+	filter repository.CommitFilter, historyOnly bool) ([]repository.Commit, error) {
+	if !historyOnly {
+		return requireCommitSearchSession(session).SearchCommits(ctx, filter)
+	}
+	terms := historyQueryTerms(filter.Query)
+	if len(terms) <= 1 {
+		if len(terms) == 1 {
+			filter.Query = terms[0]
+		}
+		return requireCommitSearchSession(session).SearchCommits(ctx, filter)
+	}
+	originalSkip := max(filter.Skip, 0)
+	originalLimit := filter.Limit
+	if originalLimit <= 0 {
+		originalLimit = repository.SnapshotCommitLimit
+	}
+	fetchLimit := originalSkip + originalLimit
+	if fetchLimit <= 0 {
+		fetchLimit = repository.SnapshotCommitLimit
+	}
+	search := filter
+	search.Skip = 0
+	search.Limit = fetchLimit
+	seen := make(map[string]bool)
+	merged := make([]repository.Commit, 0, fetchLimit)
+	for _, term := range terms {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		search.Query = term
+		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, search)
+		if err != nil {
+			return nil, err
+		}
+		for _, commit := range commits {
+			key := commit.Hash
+			if key == "" {
+				key = commit.Subject + "\x00" + commit.ShortHash
+			}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			merged = append(merged, commit)
+		}
+	}
+	if filter.Order != repository.CommitOrderTopological {
+		slices.SortStableFunc(merged, func(left, right repository.Commit) int {
+			switch {
+			case left.UnixTimestamp > right.UnixTimestamp:
+				return -1
+			case left.UnixTimestamp < right.UnixTimestamp:
+				return 1
+			default:
+				return 0
+			}
+		})
+	}
+	if originalSkip >= len(merged) {
+		return nil, nil
+	}
+	merged = merged[originalSkip:]
+	if len(merged) > originalLimit {
+		merged = merged[:originalLimit]
+	}
+	return merged, nil
+}
+
+// historyQueryTerms splits the History search box on "|" and drops empty
+// terms, so "fix|docs|" is the two-term search the user asked for.
+func historyQueryTerms(query string) []string {
+	parts := strings.Split(query, "|")
+	terms := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if term := strings.TrimSpace(part); term != "" {
+			terms = append(terms, term)
+		}
+	}
+	return terms
 }
 
 func (a *app) publishCommitFilter(target int, selectedHash string, limit int, resetScroll bool, commits []repository.Commit, err error) {

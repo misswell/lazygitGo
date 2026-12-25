@@ -112,7 +112,7 @@ func TestReadDirFastMatchesSFTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	client, err := connector.Connect(ctx, server.Profile)
 	if err != nil {

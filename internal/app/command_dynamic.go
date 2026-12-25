@@ -324,6 +324,10 @@ func changedFileActions(a *app, path string) []commandAction {
 func (a *app) stageOrUnstageFile(path string) {
 	for _, file := range a.snapshot.Files {
 		if file.Path == path {
+			if a.professionalPendingIndependent() {
+				a.beginStageFile(file, !a.professionalPendingContains(file.Path))
+				return
+			}
 			a.beginStageFile(file, file.Unstaged || file.HasMergeConflicts)
 			return
 		}

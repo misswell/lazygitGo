@@ -229,6 +229,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	h, calls := changesTestAppIn(t, []repository.File{
 		{Path: "conflict.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true},
 	}, 1600, 900)
+	useClassicConflictLayout(h)
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
@@ -382,6 +383,7 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 	readWorkingFile = func(string) ([]byte, error) { return []byte(content), nil }
 	writeWorkingFile = func(string, []byte) error { writes++; return nil }
 	h, _ := changesTestAppIn(t, []repository.File{{Path: "conflict.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true}}, 1600, 900)
+	useClassicConflictLayout(h)
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
@@ -600,9 +602,7 @@ func TestConflictPaneRestoresInitialConflict(t *testing.T) {
 		t.Fatalf("two picks left text %q and regions %#v, want the fully resolved file", got, h.app.conflictState.regions)
 	}
 
-	if err := h.tester.Click("Reset"); err != nil {
-		t.Fatalf("restore the initial conflict: %v", err)
-	}
+	clickConflictControl(t, h, "Reset", "More conflict actions")
 	if h.app.confirm == nil {
 		t.Fatal("Reset did not open its confirmation")
 	}
@@ -655,9 +655,7 @@ func TestConflictRestoreFailureKeepsCurrentResult(t *testing.T) {
 	}
 	undoLen := len(state.undo)
 	writeWorkingFile = func(string, []byte) error { return fs.ErrPermission }
-	if err := h.tester.Click("Reset"); err != nil {
-		t.Fatalf("attempt restore: %v", err)
-	}
+	clickConflictControl(t, h, "Reset", "More conflict actions")
 	if h.app.confirm == nil {
 		t.Fatal("Reset did not open its confirmation")
 	}
@@ -731,9 +729,7 @@ func TestConflictPaneMovesBetweenConflicts(t *testing.T) {
 		t.Fatalf("the toolbar starts on the wrong conflict: %q", h.texts())
 	}
 
-	if err := h.tester.Click("Next conflict"); err != nil {
-		t.Fatalf("move to the next conflict: %v", err)
-	}
+	clickConflictControl(t, h, "Next conflict", "Hunk")
 	h.refresh()
 	if !slices.Contains(h.texts(), "2 / 2") {
 		t.Fatalf("moving down did not select the second conflict: %q", h.texts())
@@ -742,9 +738,7 @@ func TestConflictPaneMovesBetweenConflicts(t *testing.T) {
 		t.Fatalf("selected = %d, want 1", h.app.conflictState.selected)
 	}
 
-	if err := h.tester.Click("Previous conflict"); err != nil {
-		t.Fatalf("move to the previous conflict: %v", err)
-	}
+	clickConflictControl(t, h, "Previous conflict", "Hunk")
 	h.refresh()
 	if !slices.Contains(h.texts(), "1 / 2") {
 		t.Fatalf("moving up did not select the first conflict: %q", h.texts())
@@ -889,6 +883,7 @@ func TestConflictSidesUsesGroupedResolutionToolbar(t *testing.T) {
 	t.Cleanup(func() { readWorkingFile = originalRead })
 	readWorkingFile = func(string) ([]byte, error) { return []byte(content), nil }
 	h, _ := changesTestAppIn(t, []repository.File{{Path: "conflict.txt", Status: "UD", Tracked: true, Staged: true, Unstaged: true, HasMergeConflicts: true}}, 1600, 900)
+	useClassicConflictLayout(h)
 	h.waitFor(t, "the modify/delete conflict", func() bool {
 		return !h.app.diffLoading && h.app.conflictSides != nil
 	})

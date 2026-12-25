@@ -161,6 +161,10 @@ func (a *app) currentHunkActionStatus() hunkActionStatus {
 		status.reason = "Combined conflict diffs cannot be staged or discarded by hunk. Resolve the conflict or use a whole-file action."
 		return status
 	}
+	if a.professionalPendingIndependent() {
+		status.reason = "Hunk staging changes the Git index. Switch to Git index mode to stage or discard by hunk."
+		return status
+	}
 	if a.diffWholeFile {
 		// The whole file is one hunk to Git: acting on it would take more
 		// than the change in view.

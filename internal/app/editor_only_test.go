@@ -51,6 +51,9 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 			tt := ui.NewTester(a.view, 1280, 800)
 			t.Cleanup(tt.Close)
 			tt.Frame()
+			if source != "recent card" {
+				openHomeOpenPathForm(t, tt)
+			}
 			switch source {
 			case "Browse":
 				started, release := holdRepositoryFolderDialog(t)
@@ -60,9 +63,7 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 				<-started
 				release <- []string{root}
 			case "recent card":
-				if err := tt.Click(root); err != nil {
-					t.Fatal(err)
-				}
+				doubleClickAt(t, tt, root)
 			default:
 				if err := tt.Click("Folder path"); err != nil {
 					t.Fatal(err)
@@ -139,9 +140,7 @@ func TestEditorRecentFolderReopensWithoutGitInitialization(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 800)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	if err := tt.Click(root); err != nil {
-		t.Fatal(err)
-	}
+	doubleClickAt(t, tt, root)
 	waitForEditorOnlyOpen(t, a, tt, updated)
 	if a.snapshot.Root != cleanRepoPath(root) || len(opener.inited) != 0 {
 		t.Fatalf("Editor recent reopened with the wrong policy: root=%q init=%v", a.snapshot.Root, opener.inited)
@@ -407,7 +406,7 @@ func TestEditorOnlyHomeStringsAreLocalized(t *testing.T) {
 		"Browse, search, and edit files or use a terminal without initializing Git.",
 		"Workspace folder",
 		"This folder has no files",
-		"Terminal: open a Git repository or folder path directly in lazygitGo",
+		"Terminal: open a Git repository or folder path directly in ugitgo",
 	}
 	for _, language := range languageChoices[1:] {
 		for _, key := range keys {

@@ -183,6 +183,9 @@ type app struct {
 	cancelClone     context.CancelFunc
 	pickerStacked   bool
 	pickerPathFocus ui.Element
+	// professionalHomeManagerOpen suppresses the standalone clone modal while
+	// the Home repository manager owns the clone form.
+	professionalHomeManagerOpen bool
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -230,6 +233,14 @@ type app struct {
 	workbench         *workbenchState
 	workbenchRemember func(workbenchMemory)
 	workbenchIsOpen   func(path string) bool
+	// openUtilityTab shows a single shell-owned tool page by stable ID. A
+	// later call for the same ID activates that page instead of making another.
+	openUtilityTab func(id, title string, render func(*app))
+	// openSettingsTab opens or activates the single Settings page. Its return
+	// reports whether this app runs inside a shell that owns that tab.
+	openSettingsTab func(page int) bool
+	settingsTab     *settingsTabState
+	utilityTab      *utilityTabState
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.
 	shellOverlayOpen   func() bool
@@ -502,6 +513,15 @@ type app struct {
 	// filePaneCollapsed hides the Changes list so its selected file can use
 	// the full workspace. A narrow restore rail remains at the left edge.
 	filePaneCollapsed bool
+	// The professional Changes page keeps its own transient view state: the
+	// right-side stash browser, the initial side-by-side diff choice, and
+	// whether the user dragged its list divider away from the UGit ratio.
+	professionalChangesStashOpen     bool
+	professionalChangesDiffDefaulted bool
+	professionalChangesWidthReady    bool
+	professionalChangesWidthDragged  bool
+	professionalChangesPaneWidth     float32
+	professionalChangesStashListPct  float32
 	// workspacePaneCollapsed independently remembers the primary list state
 	// of every other workspace page; collapsing History must not also hide
 	// Graph's list when the user switches pages.
@@ -557,10 +577,13 @@ type app struct {
 	// top room, with a line under it the user drags. Until the user drags it,
 	// it follows the conflicted files; after, it keeps where the user left
 	// it as files come and go.
-	mergeHeight  float32
-	mergeAuto    bool
-	mergeCheck   branchMergeCheck
-	navPaneWidth float32
+	mergeHeight           float32
+	mergeAuto             bool
+	mergeCheck            branchMergeCheck
+	navPaneWidth          float32
+	professional          professionalShellState
+	professionalPending   professionalPendingState
+	professionalWorkspace professionalWorkspaceState
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
@@ -1118,17 +1141,24 @@ type app struct {
 	commitAmend   bool
 	// commitChecking holds a second commit back while the staged changes are
 	// being looked over for the first.
-	commitChecking      bool
-	showBranchForm      bool
-	newBranchName       string
-	newBranchBase       string
-	showMoveCommitsForm bool
-	moveCommitsName     string
-	showRenameForm      bool
-	showBackupForm      bool
-	backupSource        string
-	backupName          string
-	backupPlain         bool
+	commitChecking bool
+	// professionalPush and professionalAmend belong to the Changes commit box.
+	// They stay separate from commitAmend so shortcuts and the full form keep
+	// their own amend choice. professionalCommitSeq rejects a push continuation
+	// after another commit attempt or a repository change.
+	professionalPush      bool
+	professionalAmend     bool
+	professionalCommitSeq uint64
+	showBranchForm        bool
+	newBranchName         string
+	newBranchBase         string
+	showMoveCommitsForm   bool
+	moveCommitsName       string
+	showRenameForm        bool
+	showBackupForm        bool
+	backupSource          string
+	backupName            string
+	backupPlain           bool
 	// backupStashed is the notice after backing up the current branch took its
 	// uncommitted changes into a stash: the branch, the backup and the stash.
 	backupStashed backupStashNotice

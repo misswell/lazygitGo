@@ -65,6 +65,9 @@ func TestSpaceSelectionCarriesItsInk(t *testing.T) {
 func TestSpaceListSelectionIsGray(t *testing.T) {
 	for _, name := range []string{"Grok Light", "Grok Dark"} {
 		a, tt := newScreenshotApp(t, false)
+		useClassicRegressionLayout(t, a)
+		redraw()
+		tt.Frame()
 		a.settings.Theme = name
 		redraw()
 		tt.Frame()

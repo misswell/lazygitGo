@@ -53,6 +53,13 @@ type comparisonState struct {
 	diffError        string
 	wholeDiffLoading bool
 	token            uint64
+	// window is the independent native comparison window in the professional
+	// layout. Its state, view, requests and cancellation belong to that host;
+	// this state remains the embedded classic/no-window path and the handoff
+	// draft for prefilled comparisons.
+	window           *compareWindowHost
+	windowFactory    compareWindowFactory
+	windowParentSize func() (int, int)
 	// detailMax shows the chosen commit's detail in a full-size modal.
 	detailMax bool
 	// inDetailModal is set while the modal draws, so its body leaves out the
@@ -66,6 +73,14 @@ type comparisonState struct {
 func (a *app) openCompare() {
 	if a.state != stateReady || a.session == nil {
 		return
+	}
+	if compareUsesNativeWindow(a) {
+		if a.openCompareWindow() {
+			return
+		}
+	}
+	if a.compare.window != nil {
+		a.closeCompareWindow()
 	}
 	if !a.sectionVisible(sectionCompare) {
 		a.settings.VisibleSections = append(a.settings.VisibleSections, workspaceSectionIDs[sectionCompare])
@@ -86,6 +101,9 @@ func (a *app) openCompare() {
 // closeCompare rejects anything the comparison page's reads still have in
 // flight. Completed results remain so a new comparison can reuse its options.
 func (a *app) closeCompare() {
+	if a.compare.window != nil {
+		a.closeCompareWindow()
+	}
 	a.compare.token++
 	a.compare.filesLoading = false
 	a.compare.diffLoading = false
@@ -95,7 +113,18 @@ func (a *app) closeCompare() {
 
 // resetComparison drops every ref and result belonging to the old repository.
 func (a *app) resetComparison() {
-	a.closeCompare()
+	keepWindow := false
+	if a.compare.window != nil {
+		if h := a.compare.window; !h.closed && h.matchesRepository(a) {
+			h.refreshSnapshot(a)
+			h.resetControls()
+			keepWindow = true
+		} else {
+			a.closeCompareWindow()
+		}
+	} else {
+		a.closeCompare()
+	}
 	a.compare.from = ""
 	a.compare.to = ""
 	a.compare.context = "3"
@@ -118,6 +147,10 @@ func (a *app) resetComparison() {
 	a.compare.diffError = ""
 	a.compare.wholeDiffLoading = false
 	a.compare.detailMax = false
+	if keepWindow && a.compare.window != nil {
+		a.compare.window.handoffArmed = true
+		a.compare.window.parentDraft = compareDraftOf(a.compare)
+	}
 }
 
 // resetComparePage restores the initial controls without reloading results.
@@ -129,7 +162,25 @@ func (a *app) resetComparePage() {
 // beginCompare applies the current drafts and starts a new file-list read.
 // Changing either refs or an option invalidates both the list and file diff.
 func (a *app) beginCompare() {
-	if a.session == nil || a.compare.filesLoading {
+	if a.session == nil {
+		return
+	}
+	if compareUsesNativeWindow(a) {
+		if a.compare.window == nil || a.compare.window.closed || !a.compare.window.matchesRepository(a) {
+			a.openCompareWindow()
+		}
+		if h := a.compare.window; h != nil && !h.closed {
+			current := compareDraftOf(a.compare)
+			if h.handoffArmed || current != h.parentDraft {
+				h.applyParentDraft(current)
+				h.parentDraft = current
+			}
+			h.handoffArmed = false
+			h.begin()
+			return
+		}
+	}
+	if a.compare.filesLoading {
 		return
 	}
 	from, to := strings.TrimSpace(a.compare.from), strings.TrimSpace(a.compare.to)
@@ -223,6 +274,10 @@ func (a *app) beginCompare() {
 // refreshAppliedCompare reloads after an option change only once a comparison
 // has been applied; editing a fresh form does not start reads on every click.
 func (a *app) refreshAppliedCompare() {
+	if h := a.compare.window; h != nil && !h.closed {
+		h.refreshApplied()
+		return
+	}
 	if a.compare.appliedFrom != "" && !a.compare.filesLoading {
 		a.beginCompare()
 		return
@@ -236,6 +291,16 @@ func (a *app) refreshAppliedCompare() {
 
 // swapCompare reverses the drafts and immediately reverses an applied result.
 func (a *app) swapCompare() {
+	if h := a.compare.window; h != nil && !h.closed {
+		h.swap()
+		return
+	}
+	if compareUsesNativeWindow(a) && a.openCompareWindow() {
+		if h := a.compare.window; h != nil && !h.closed {
+			h.swap()
+			return
+		}
+	}
 	a.compare.from, a.compare.to = a.compare.to, a.compare.from
 	if a.compare.appliedFrom != "" {
 		if a.compare.filesLoading {

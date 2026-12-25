@@ -37,6 +37,12 @@ const (
 )
 
 func (a *app) openSettings() {
+	if a.settingsTab != nil {
+		return
+	}
+	if !a.settings.ClassicLayout && a.openSettingsTab != nil && a.openSettingsTab(-1) {
+		return
+	}
 	a.loadGoLanguageServerDraft()
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
 	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
@@ -50,6 +56,13 @@ func (a *app) openSettings() {
 // openSettingsSection opens settings on a specific page, used by the
 // commands menu's way into the custom command editor.
 func (a *app) openSettingsSection(page int) {
+	if a.settingsTab != nil {
+		a.selectSettingsTabPage(page)
+		return
+	}
+	if !a.settings.ClassicLayout && a.openSettingsTab != nil && a.openSettingsTab(page) {
+		return
+	}
 	a.loadGoLanguageServerDraft()
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
 	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
@@ -182,6 +195,28 @@ func themeNamesByBrightness() (light, dark []string) {
 }
 
 func (a *app) closeSettings() {
+	if a.settingsTab != nil {
+		a.stopEditorShortcutRecording()
+		a.stopKeyRecording()
+		a.cacheRepositories.close()
+		a.closeSSHProfileForm()
+		a.closeCustomLanguageServerForm()
+		a.settingsUI.closeCustomCommandForm()
+		a.settingsUI.modifiedOpen = false
+		a.settingsUI.themeEditorOpen = false
+		a.settingsUI.revealShortcuts = false
+		a.settingsUI.open = false
+		seekSetting("")
+		a.saveSettings()
+		a.reopenAfterJJPath()
+		a.returnToContainers()
+		if a.closeTab != nil {
+			a.closeTab()
+			return
+		}
+		a.settingsTab = nil
+		return
+	}
 	a.stopEditorShortcutRecording()
 	a.cacheRepositories.close()
 	a.settingsUI.close()
@@ -198,7 +233,9 @@ func (a *app) settingsModal() {
 	// The theme editor is a child modal: Settings gives way to it and does not
 	// compete for input. Cache management stacks over Settings instead, which
 	// stays beneath it, as the Hooks page's dialogs do.
-	modalOverlay(func() bool { return a.settingsUI.open && !a.settingsUI.themeEditorOpen }, a.settingsDialog)
+	if a.settingsTab == nil {
+		modalOverlay(func() bool { return a.settingsUI.open && !a.settingsUI.themeEditorOpen }, a.settingsDialog)
+	}
 	// The Hooks page's dialogs float over Settings, which stays beneath them.
 	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
@@ -289,7 +326,7 @@ func (a *app) settingsHeader() {
 		settingsBadge(settingsIcon, 38, 19, 4, 0.12)
 		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
 			ui.Text(tr("Settings")).Style(s.FontSize(21), s.FontWeight(s.Bold))
-			ui.Text(tr("Make lazygitGo look and work the way you do")).
+			ui.Text(tr("Make ugitgo look and work the way you do")).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 		a.settingsSearchInput()
@@ -991,6 +1028,17 @@ func (a *app) settingNumber(label, hint string, value *float64, lo, hi, step flo
 func (a *app) layoutSettings() {
 	number := a.settingNumber
 	settingsSection(func() {
+		settingsGroup(layoutIcon, "Workspace layout", "Choose the classic or professional workspace layout")
+		ui.Column().Style(s.Gap(8), s.Padding(15), settingsCard(0.55, 5)).Children(func() {
+			settingsSwitch("Classic layout", "Use the original sidebar, header, animations, home page, Git index, side-by-side diff mode and advanced tools",
+				bindFunc(func() bool { return a.settings.ClassicLayout }, func(on bool) {
+					a.settings.ClassicLayout = on
+					a.applySettingsChange()
+				}))
+			settingsNote(tr("Applies immediately. Turn it off to return to the professional layout."), 2)
+		})
+	})
+	settingsSection(func() {
 		settingsGroup(layoutIcon, "Layout & density", "Shape, spacing and edges of the panels and controls")
 		ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
 			typographyGroup("Surface", "Rounding, edges and the space between panels", func() {
@@ -1539,7 +1587,7 @@ func (a *app) flitSearchSettings() {
 }
 
 // flitDescription explains the engine's name in its info badge.
-const flitDescription = "Flit is lazygitGo's own ultra-fast code index and search engine, built in-house."
+const flitDescription = "Flit is ugitgo's own ultra-fast code index and search engine, built in-house."
 
 // searchExclusionSettings edits one durable list shared by content search.
 // Entries are folder names rather than globs, which makes their behavior

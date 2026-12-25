@@ -656,7 +656,7 @@ func (a *app) terminalAtLimit() bool {
 		return false
 	}
 	a.notify("error", "Terminal limit reached",
-		trf("lazygitGo keeps up to %d terminal tabs and split panes open at once. Close a terminal before opening another.", terminalSessionLimit))
+		trf("ugitgo keeps up to %d terminal tabs and split panes open at once. Close a terminal before opening another.", terminalSessionLimit))
 	return true
 }
 
@@ -809,7 +809,7 @@ func (a *app) requestCloseTerminalThen(index int, then func()) {
 	message, detail := "A process is still running in this terminal.", "Closing it will stop that process. Any unsaved work may be lost."
 	if session.remote {
 		message = "A command may still be running in this SSH terminal."
-		detail = "lazygitGo cannot see what runs on the remote host. Closing the terminal ends its session there."
+		detail = "ugitgo cannot see what runs on the remote host. Closing the terminal ends its session there."
 	}
 	sessionID := session.id
 	a.askConfirm(confirmRequest{

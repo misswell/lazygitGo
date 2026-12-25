@@ -32,6 +32,7 @@ import (
 // test goroutine as MyGo's Window.Update runs them on the UI loop.
 type harness struct {
 	app     *app
+	shell   *shell
 	tester  *ui.Tester
 	updates *updates
 }
@@ -1396,6 +1397,12 @@ func doubleClickAt(t *testing.T, tt *ui.Tester, label string) {
 
 func realCommandHarness(t *testing.T) (*app, *ui.Tester, *updates) {
 	t.Helper()
+	_, a, tester, updated := realCommandHarnessShell(t)
+	return a, tester, updated
+}
+
+func realCommandHarnessShell(t *testing.T) (*shell, *app, *ui.Tester, *updates) {
+	t.Helper()
 	root := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "--quiet", "--initial-branch=main", root},
@@ -1432,7 +1439,7 @@ func realCommandHarness(t *testing.T) (*app, *ui.Tester, *updates) {
 	// These are real sessions, not stateless fake snapshots. Close their
 	// watcher, command-log listener and child processes with the test.
 	t.Cleanup(s.shutdown)
-	return a, tester, updated
+	return s, a, tester, updated
 }
 
 // yieldToBackground lets the goroutines the app started run, which a test on

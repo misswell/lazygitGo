@@ -56,9 +56,7 @@ func TestBatchSelectionIgnoresHiddenCommits(t *testing.T) {
 
 func TestBatchSelectionCheckboxAndKeyboard(t *testing.T) {
 	h, _ := historyHarness(t)
-	if err := h.tester.Click("Select multiple commits"); err != nil {
-		t.Fatal(err)
-	}
+	clickCommitSelectionToggle(t, h)
 	h.tester.Frame()
 	// The named checkbox is repeated per row; a direct coordinate targets the
 	// first row's checkbox without relying on its shared accessibility label.
@@ -82,9 +80,7 @@ func TestBatchSelectionCheckboxAndKeyboard(t *testing.T) {
 	if len(h.app.selectedCommitsForBatch()) != 1 {
 		t.Fatal("keyboard did not toggle selection on")
 	}
-	if err := h.tester.Click("Select multiple commits"); err != nil {
-		t.Fatal(err)
-	}
+	clickCommitSelectionToggle(t, h)
 	h.tester.Frame()
 	h.tester.Key(ui.Ctrl, ui.KeySpace)
 	h.tester.Frame()
@@ -193,17 +189,13 @@ func TestBatchSelectionModeHidesAndClearsSelection(t *testing.T) {
 			if _, found := h.tester.Find("Select commit for batch actions"); found {
 				t.Fatal("commit checkboxes are visible before multi-select is enabled")
 			}
-			if err := h.tester.Click("Select multiple commits"); err != nil {
-				t.Fatal(err)
-			}
+			clickCommitSelectionToggle(t, h)
 			h.tester.Frame()
 			if _, found := h.tester.Find("Select commit for batch actions"); !found {
 				t.Fatal("multi-select did not reveal commit checkboxes")
 			}
 			h.app.commitSelection = map[string]bool{"c2c2c2c2": true}
-			if err := h.tester.Click("Select multiple commits"); err != nil {
-				t.Fatal(err)
-			}
+			clickCommitSelectionToggle(t, h)
 			h.tester.Frame()
 			if h.app.commitSelectionMode || len(h.app.commitSelection) != 0 || len(h.app.selectedCommitsForBatch()) != 0 {
 				t.Fatal("leaving multi-select retained a hidden selection")
@@ -311,9 +303,7 @@ func TestBatchSelectionTintsCheckedCommitsBesideTheHighlight(t *testing.T) {
 				t.Fatalf("an unchecked row kept its tint: %v", got)
 			}
 
-			if err := h.tester.Click("Select multiple commits"); err != nil {
-				t.Fatal(err)
-			}
+			clickCommitSelectionToggle(t, h)
 			h.refresh()
 			h.tester.Frame() // the Graph paints its selection a frame late
 			if got := commitRowBackground(t, h, topSubject); got != accent {

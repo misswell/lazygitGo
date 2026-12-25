@@ -45,22 +45,25 @@ func (s *shell) chromeKeys(bind keyBinder) {
 	bind(ui.Ctrl|ui.Shift, ui.KeyTab, shortcut("tabs/cycle-previous", "Ctrl+Shift+Tab", tr("Switch to the previous tab")), func() { s.request(func() { s.cycleTab(-1) }) })
 }
 
-// titleBarView draws the window's own title bar: the brand, the tabs, +, and
-// the window controls. The bar drags the window wherever no control does. On
-// macOS the system keeps its traffic lights on the left, so the bar starts
-// clear of them and draws no controls of its own. The bar's buttons are not
-// stops of the page's keyboard travel.
+// titleBarView draws the window's own title bar: the repository folder entry,
+// the flat tabs, +, the updater, the all-tabs menu and the window controls.
+// The bar drags the window wherever no control does. On macOS the system keeps
+// its traffic lights on the left, so the bar starts clear of them and draws no
+// controls of its own. The bar's buttons are not stops of the page's keyboard
+// travel.
 func (s *shell) titleBarView() {
 	window := ui.Current()
 	bar := window.TitleBar()
 	size := window.Size()
-	ui.Row().DragWindow().Style(st.Width(st.Fill), st.Align(st.Center), st.Padding(0, 10), st.Gap(8),
-		st.Dynamic(func() st.Attr { return st.Height(max(float32(titleBarHeight), bar.Get().Height)) })).Children(func() {
+	ui.Row().DragWindow().Style(st.Width(st.Fill), st.Align(st.End), st.Padding(0, 8), st.Gap(4),
+		st.Dynamic(func() st.Attr { return st.Height(max(float32(titleBarHeight), bar.Get().Height)) }),
+		themed(func(t *ui.Theme) st.Attr { return st.Background(shellTitleBarColor(t)) })).Children(func() {
 		if systemWindowControls {
 			// The bar's 10 of padding is already inside the room the
 			// traffic lights take, so the spacer adds what is left.
-			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(bar.Get().Left-10, 0)) }))
+			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(bar.Get().Left-8, 0)) }), st.AlignSelf(st.Center))
 		}
+		s.repositoryPickerView()
 		s.tabStripView(func() float32 {
 			reserved := titleBarReserved
 			if systemWindowControls {
@@ -69,12 +72,65 @@ func (s *shell) titleBarView() {
 			return size.Get().Width - reserved
 		})
 		s.plusView()
-		ui.Box().Style(st.Grow(1))
+		ui.Box().Style(st.Grow(1), st.MinWidth(0), st.Height(1), st.AlignSelf(st.Center))
 		s.updaterView()
+		s.tabListView()
 		if !systemWindowControls {
 			s.windowControlsView()
 		}
 	})
+}
+
+// shellTitleBarColor is the strip the tabs lie on: #151515 in the UGit dark
+// palette, and a quietly shaded page color in light and custom themes so the
+// active tab still reads as part of the page it shows.
+func shellTitleBarColor(t *ui.Theme) st.Color {
+	page := t.Resolve(st.Palette.Background)
+	if t.Dark {
+		return page.Mix(st.RGB(0, 0, 0), 0.42)
+	}
+	return page.Mix(st.RGB(0, 0, 0), 0.06)
+}
+
+// repositoryPickerView is the folder entry at the left of the title bar. It
+// opens the repository picker, which is also the window's Home page.
+func (s *shell) repositoryPickerView() {
+	button := chromeButton().Style(st.Width(26), st.Height(26), st.Padding(0), st.AlignSelf(st.Center),
+		themed(func(t *ui.Theme) st.Attr {
+			return st.Of(st.Radius(chromeRadius(t.Radius)), st.Background(st.Transparent),
+				st.Hover(st.Background(t.SurfaceHover)))
+		}))
+	button.Label(tr("Repositories")).Tooltip(tr("Repositories")).OnClick(handler(func() { s.request(s.showHome) }))
+	button.Children(func() {
+		ui.Icon(folderOpenIcon).Style(st.FontSize(15), st.TextColor(st.Palette.Text))
+	})
+}
+
+// tabListView is the title bar's right-hand dropdown: every open tab is one
+// entry, so a crowded strip still reaches the pages that do not fit.
+func (s *shell) tabListView() {
+	button := chromeButton().Style(st.Width(26), st.Height(26), st.Padding(0), st.AlignSelf(st.Center),
+		themed(func(t *ui.Theme) st.Attr {
+			return st.Of(st.Radius(chromeRadius(t.Radius)), st.Background(st.Transparent),
+				st.Hover(st.Background(t.SurfaceHover)))
+		}))
+	button.Label(tr("All tabs")).Tooltip(tr("All tabs"))
+	button.PopoverMenuButton(safeEvent(s.tabListMenu))
+	keepStopArrows(button)
+	button.Children(func() {
+		ui.Icon(chevronDownIcon).Style(st.FontSize(12), st.TextColor(st.Palette.TextMuted))
+	})
+}
+
+func (s *shell) tabListMenu(m *ui.Menu) {
+	for _, t := range s.tabs {
+		t := t
+		item := m.Item(t.title())
+		if s.activeTab() == t {
+			item.Checked(true)
+		}
+		item.OnClick(handler(func() { s.request(func() { s.activateTab(t) }) }))
+	}
 }
 
 // chromeButton is a button of the title bar.
@@ -89,7 +145,7 @@ func chromeButton() ui.Element {
 // the updater's release notes and install flow.
 func (s *shell) updaterView() {
 	version := func() string { trackUI(); return strings.TrimSpace(s.availableUpdate) }
-	button := chromeButton().Style(st.Height(tabPillHeight), st.Padding(5), restyled(func(t *ui.Theme) st.Attr {
+	button := chromeButton().Style(st.Width(28), st.Height(28), st.Padding(5), st.AlignSelf(st.Center), restyled(func(t *ui.Theme) st.Attr {
 		if version() != "" {
 			return st.Background(t.Accent.Alpha(0.14))
 		}
@@ -124,17 +180,18 @@ func (s *shell) updaterView() {
 func (s *shell) plusView() {
 	ui.Show(liveBool(func() bool { return !s.hasHome() && s.repositoryCount() >= maxRepositoryTabs }), func() {
 		dropStop(flatIconButton("New tab", "New tab — up to 10 repositories", plusIcon,
-			15, 6, func() bool { return true }, nil))
+			15, 6, func() bool { return true }, nil).Style(st.AlignSelf(st.Center)))
 	}, func() {
 		dropStop(flatIconButton("New tab", "New tab (Ctrl+T) — choose a repository", plusIcon,
-			15, 6, nil, func() { s.request(s.showHome) }))
+			15, 6, nil, func() { s.request(s.showHome) }).Style(st.AlignSelf(st.Center)))
 	})
 }
 
 // tabStripView lays the pills out across the room the bar leaves them. Pinned
 // pills keep a fixed width; the others share the rest, so ten tabs still fit.
 func (s *shell) tabStripView(available func() float32) {
-	ui.Row().Style(st.Align(st.Center), st.Gap(tabStripGap)).Children(func() {
+	ui.Row().Style(st.Align(st.End), st.Gap(tabStripGap), st.Height(tabPillHeight), st.Shrink(1), st.MinWidth(0),
+		st.AlignSelf(st.End)).Children(func() {
 		ui.For(func() []*tab { trackUI(); return slices.Clone(s.tabs) }, func(t *tab) *tab { return t }, func(t *tab) {
 			s.tabView(t, func() float32 {
 				trackUI()
@@ -219,7 +276,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 		Label(func() string { trackUI(); return t.title() }).
 		Tooltip(func() string { trackUI(); return t.tooltip() }).
 		OnHover(safeEvent(hovered.Set))
-	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.NoShrink(true), st.BorderWidth(1),
+	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.NoShrink(true), st.BorderWidth(0),
 		st.Dynamic(func() st.Attr {
 			w := width()
 			gap, pad := float32(7), float32(8)
@@ -232,39 +289,31 @@ func (s *shell) tabView(t *tab, width func() float32) {
 		// session: the pill keeps it through every start until reset.
 		restyled(func(theme *ui.Theme) st.Attr {
 			color, colored := t.tabColor()
-			black, white := st.RGB(0, 0, 0), st.RGB(255, 255, 255)
+			white := st.RGB(255, 255, 255)
 			var background, border st.Color
 			switch {
 			case active() && colored:
-				background, border = color, color.Mix(black, 0.25)
+				background, border = color, st.Transparent
 			case active() && tabGlides():
-				// The tint is a separate fill that glides to the open tab.
+				// The page-colored fill glides to the open tab.
 				background, border = st.Transparent, st.Transparent
 			case active():
-				// The open tab is tinted with the accent so it stands out from
-				// the quiet outlines of the others.
-				background, border = theme.Accent.Alpha(0.2), theme.Accent.Alpha(0.55)
+				// The open tab wears the page's own face so it opens into it.
+				background, border = theme.Background, st.Transparent
 			case hovered.Get() && colored:
-				background, border = color.Mix(white, 0.18), color.Mix(black, 0.2)
+				background, border = color.Mix(white, 0.18), st.Transparent
 			case hovered.Get():
-				background, border = theme.SurfaceHover.Alpha(0.6), theme.Border.Alpha(0.8)
+				background, border = theme.SurfaceHover, st.Transparent
 			case colored:
-				background, border = color.Alpha(0.5), color.Mix(black, 0.2).Alpha(0.4)
-			case currentChrome().bevel:
-				// The classic themes give a tab the face of their buttons.
-				background, border = theme.Surface, theme.Border
+				background, border = color.Alpha(0.55), st.Transparent
 			default:
-				// A quiet outline, lighter than the active tab's, so every tab
-				// reads as a tab rather than loose text.
-				background, border = st.Transparent, theme.Border.Alpha(0.5)
+				background, border = st.Transparent, st.Transparent
 			}
-			width := float32(1)
+			width := float32(0)
 			if dragOver.Get() {
 				border, width = theme.Accent, 2
 			}
-			// Raised while it waits, sunken while it is the open one.
-			return st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width),
-				classicBevelFor(theme, !active()))
+			return st.Of(st.Radius(0), st.Background(background), st.BorderColor(border), st.BorderWidth(width))
 		}))
 	s.tabKeyboard(pill, t)
 	activate := func() { s.request(func() { s.activateTab(t) }) }
@@ -293,8 +342,8 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			return active() && !colored && tabGlides()
 		}, func() {
 			fill := ui.Box().PassThrough(true).Style(st.Position(st.Absolute), st.Top(-1), st.Left(-1), st.Right(-1), st.Bottom(-1),
-				st.BorderWidth(1), restyled(func(theme *ui.Theme) st.Attr {
-					return st.Of(st.Radius(pillRadius(theme)), st.Background(theme.Accent.Alpha(0.2)), st.BorderColor(theme.Accent.Alpha(0.55)))
+				st.BorderWidth(0), restyled(func(theme *ui.Theme) st.Attr {
+					return st.Of(st.Radius(0), st.Background(theme.Background))
 				}))
 			fill.Style(ui.Animate(&ui.Transition{Animation: commitModeGlide, Match: "tab-open-fill", Fly: true, Position: true, Size: true}))
 		})
@@ -531,7 +580,7 @@ func (s *shell) windowControlsView() {
 	state := func(read func() bool) func() bool {
 		return func() bool { trackUI(); size.Get(); return read() }
 	}
-	ui.Row().Style(st.Align(st.Center), st.Gap(2)).Children(func() {
+	ui.Row().Style(st.Align(st.Center), st.Gap(2), st.AlignSelf(st.Center)).Children(func() {
 		s.windowControlView("Minimize window", "Minimize", minimizeIcon,
 			false, func() {
 				if s.window != nil {

@@ -1,25 +1,35 @@
 package app
 
-import (
-	"errors"
-	"sync"
+import "github.com/egoist/mygo"
 
-	"github.com/egoist/mygo"
-)
+// scopedKeychain keeps every secret operation inside one service. ugitgo does
+// not read, copy, or delete credentials stored by another application, even
+// when an account name matches, so the previous application's credentials
+// remain untouched.
+type scopedKeychain struct {
+	current sshKeychain
+}
 
-// previousSecretService is where releases up to 1.34.0 kept their secrets: the
-// keychain files them under the app identifier, which has changed since.
-const previousSecretService = "dev.tangit.desktop"
+func (k scopedKeychain) Set(account string, value []byte) error {
+	return k.current.Set(account, value)
+}
 
-// refusedPreviousSecrets remembers the accounts the previous service would not
-// give up, so that a declined system prompt is not raised again on every read.
-var refusedPreviousSecrets sync.Map
+func (k scopedKeychain) Get(account string) ([]byte, error) {
+	return k.current.Get(account)
+}
 
-// migratingKeychain reads a secret the current service lacks from the previous
-// one and keeps it under the current service from then on.
-type migratingKeychain struct {
-	current, previous sshKeychain
-	refused           *sync.Map
+func (k scopedKeychain) Delete(account string) error {
+	return k.current.Delete(account)
+}
+
+// appKeychainFor keeps the service boundary injectable for tests that use a
+// fake keychain instead of touching the operating system's credential store.
+func appKeychainFor(current sshKeychain) sshKeychain {
+	return scopedKeychain{current: current}
+}
+
+func appKeychain() sshKeychain {
+	return appKeychainFor(mygoKeychain{mygo.Secrets})
 }
 
 // mygoKeychain is mygo's secret store as the profile store uses it: Set takes
@@ -28,44 +38,4 @@ type mygoKeychain struct{ mygo.SecretsModule }
 
 func (k mygoKeychain) Set(account string, value []byte) error {
 	return k.SecretsModule.Set(account, value)
-}
-
-func appKeychain() sshKeychain {
-	return migratingKeychain{
-		current:  mygoKeychain{mygo.Secrets},
-		previous: mygoKeychain{mygo.Secrets.Service(previousSecretService)},
-		refused:  &refusedPreviousSecrets,
-	}
-}
-
-func (k migratingKeychain) Set(account string, value []byte) error {
-	return k.current.Set(account, value)
-}
-
-func (k migratingKeychain) Get(account string) ([]byte, error) {
-	value, err := k.current.Get(account)
-	if !errors.Is(err, mygo.ErrSecretNotFound) {
-		return value, err
-	}
-	if _, refused := k.refused.Load(account); refused {
-		return nil, mygo.ErrSecretNotFound
-	}
-	value, previousErr := k.previous.Get(account)
-	if previousErr != nil {
-		if !errors.Is(previousErr, mygo.ErrSecretNotFound) {
-			k.refused.Store(account, true)
-		}
-		// The current service answered: the secret is simply not saved, and
-		// typing it again stores it there.
-		return nil, err
-	}
-	// A failed copy only means the next read comes here again.
-	_ = k.current.Set(account, value)
-	return value, nil
-}
-
-// Delete removes both copies, so that a deleted secret does not come back from
-// the previous service.
-func (k migratingKeychain) Delete(account string) error {
-	return errors.Join(k.current.Delete(account), k.previous.Delete(account))
 }

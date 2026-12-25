@@ -148,7 +148,7 @@ func commandLogSourceLabel(value string) string {
 	case "direct":
 		return tr("Your commands")
 	case "background":
-		return tr("lazygitGo actions")
+		return tr("ugitgo actions")
 	default:
 		return tr("All sources")
 	}

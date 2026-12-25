@@ -184,6 +184,8 @@ func TestCollapsedChangesStaysBelowEmptyStagedSectionAndKeepsCount(t *testing.T)
 		files[i] = repository.File{Path: fmt.Sprintf("project/file-%02d.go", i), Status: "??", Unstaged: true}
 	}
 	h, _ := changesTestApp(t, files)
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
 	h.app.fileTreeMode = true
 	h.refresh()
 	if err := h.tester.Click("Collapse Changes"); err != nil {
@@ -205,8 +207,12 @@ func TestCollapsedChangesStaysBelowEmptyStagedSectionAndKeepsCount(t *testing.T)
 	}
 	for i := staged + 1; i+1 < len(texts); i++ {
 		if texts[i] == "Changes" {
-			if texts[i+1] != "66" {
-				t.Errorf("the collapsed Changes badge shows %q, want 66", texts[i+1])
+			badge := i + 1
+			if texts[badge] == "Default" && badge+1 < len(texts) {
+				badge++
+			}
+			if texts[badge] != "66" {
+				t.Errorf("the collapsed Changes badge shows %q, want 66", texts[badge])
 			}
 			return
 		}
@@ -496,6 +502,8 @@ func TestCtrlEnterCommitsTheInlineMessage(t *testing.T) {
 // available from the input tooltip instead of consuming another row.
 func TestCommitCardButtonCommitsTheInlineMessage(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
 	h.app.commitSummary = "ship the changes"
 	h.refresh()
 	if slices.Contains(h.texts(), "Commit on main") {
@@ -520,6 +528,7 @@ func TestCommitCardFitsNarrowPaneOnOneRow(t *testing.T) {
 	for _, width := range []int{240, 320} {
 		t.Run(fmt.Sprintf("width=%d", width), func(t *testing.T) {
 			a := newApp(fakeOpener{})
+			a.settings.ClassicLayout = true
 			a.snapshot.Branch = "main"
 			a.snapshot.Files = []repository.File{{Path: "staged.txt", Status: "M ", Staged: true}}
 			a.commitSummary = "ship"
@@ -1026,6 +1035,9 @@ func TestFileHistoryPagesOlderCommits(t *testing.T) {
 // rather than in the panel's title row.
 func TestSectionBarsCarryTheirOwnActions(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
+	h.refresh()
 	staged, ok := h.tester.Find("Staged Changes")
 	if !ok {
 		t.Fatal("the Staged Changes bar is missing")
@@ -1207,6 +1219,9 @@ func TestHoveringAFileRowKeepsItsHeight(t *testing.T) {
 // row's context menu. The unstaged rows keep their discard icon.
 func TestStagedRowsOfferOnlyUnstage(t *testing.T) {
 	h, _ := changesTestApp(t, sectionedFiles())
+	h.app.settings.ClassicLayout = true
+	h.app.syncClassicLayout()
+	h.refresh()
 	staged, ok := h.tester.Find("both.txt")
 	if !ok {
 		t.Fatalf("the staged row is missing: %q", h.texts())
@@ -1687,9 +1702,7 @@ func TestCommitWithoutHooksAsksFirstAndOrdinaryCommitNeverSkips(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
 	h.app.commitSummary = "ship the changes"
 	h.refresh()
-	if err := h.tester.Click("More actions"); err != nil {
-		t.Fatal(err)
-	}
+	openChangesMoreActionsMenu(t, h)
 	h.chooseMenuItem(t, "Commit without hooks")
 	h.refresh()
 	if h.app.confirm == nil {
@@ -1724,9 +1737,7 @@ func TestStashVariantsInTheMoreMenu(t *testing.T) {
 		{"Stash unstaged changes", "stash-unstaged:WIP on main at "},
 		{"Stash and keep staged changes", "stash-keep-index:WIP on main at "},
 	} {
-		if err := h.tester.Click("More actions"); err != nil {
-			t.Fatal(err)
-		}
+		openChangesMoreActionsMenu(t, h)
 		h.chooseMenuItem(t, test.item)
 		h.refresh()
 		if h.app.confirm != nil {
@@ -1779,6 +1790,8 @@ func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
 		commandLog: repository.NewCommandLog(),
 	}}
 	a := newApp(fixedSessionOpener{session: session})
+	a.settings.ClassicLayout = true
+	a.syncClassicLayout()
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)

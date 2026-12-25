@@ -10,10 +10,20 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// openFixture submits the picker's path field with Enter, which is how a
-// typed path opens now that the picker has no separate Open button.
+// openFixture opens a repository through the real Home flow: Open repository,
+// then Open…, then the Folder path field, submitted with Enter.
 func openFixture(t *testing.T, tt *ui.Tester) {
 	t.Helper()
+	if _, onPath := tt.Find("Folder path"); !onPath {
+		if err := tt.Click("Open repository"); err != nil {
+			t.Fatalf("open the repository manager: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("Open…"); err != nil {
+			t.Fatalf("show the folder path view: %v", err)
+		}
+		tt.Frame()
+	}
 	if err := tt.Click("Folder path"); err != nil {
 		t.Fatalf("focus the repository field: %v", err)
 	}

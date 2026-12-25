@@ -329,7 +329,7 @@ var spanishPart123 = map[string]string{
 	"Undo %s?": "¿Deshacer %s?",
 	"Ctrl+Z":   "Ctrl+Z",
 	"Undo %s":  "Deshacer %s",
-	"lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "lazygitGo comprobará primero que HEAD, la rama y el árbol de trabajo siguen coincidiendo con la operación. Si hay trabajo posterior, Deshacer se detendrá antes de sobrescribir nada.",
+	"ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "ugitgo comprobará primero que HEAD, la rama y el árbol de trabajo siguen coincidiendo con la operación. Si hay trabajo posterior, Deshacer se detendrá antes de sobrescribir nada.",
 	"Undid %s":         "Se deshizo %s",
 	"Undone":           "Deshecho",
 	"Recoverable":      "Recuperable",

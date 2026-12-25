@@ -15,6 +15,8 @@ func TestLanguageSelectorTranslatesTheInterface(t *testing.T) {
 		t.Run(choice.Code, func(t *testing.T) {
 			t.Cleanup(func() { currentLanguage = i18n.DefaultLanguage })
 			h := menuTestApp(t)
+			useClassicRegressionLayout(t, h.app)
+			h.refresh()
 			h.tester.Key(ui.Ctrl, ui.KeyComma)
 			h.refresh()
 

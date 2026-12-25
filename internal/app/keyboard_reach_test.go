@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"sort"
 	"testing"
 
@@ -42,6 +43,27 @@ func walkWithKeys(h *harness, steps int) map[string]bool {
 			continue
 		}
 		seen[start.Name] = true
+		// Professional header and status controls form native focus groups.
+		// Walk Right until the group comes round to where it began, recording
+		// controls from the real focused element rather than a mirrored list.
+		if frame, native := professionalKeyboardFrame(h, start.Bounds); native {
+			visited := map[string]bool{focusedButtonKey(start): true}
+			for range 64 {
+				h.tester.Key(0, ui.KeyRight)
+				frames()
+				next, ok := focusedButton(h)
+				if !ok || !centerIn(frame, next.Bounds) {
+					break
+				}
+				key := focusedButtonKey(next)
+				if visited[key] {
+					break
+				}
+				visited[key] = true
+				seen[next.Name] = true
+			}
+			continue
+		}
 		// Right walks exactly the buttons the row holds; past its end it would
 		// go on to the next row, which Tab reaches by itself.
 		if start.Role != ui.RoleButton && start.HasPopup == ui.PopupNone {
@@ -71,6 +93,22 @@ func walkWithKeys(h *harness, steps int) map[string]bool {
 	return seen
 }
 
+func focusedButtonKey(info ui.AccessInfo) string {
+	return fmt.Sprintf("%s|%.0f|%.0f", info.Name, info.Bounds.X, info.Bounds.Y)
+}
+
+func professionalKeyboardFrame(h *harness, button ui.Rect) (ui.Rect, bool) {
+	for _, id := range []string{"toolbar", "status"} {
+		if !h.app.professionalKeyboardFramePane(id) {
+			continue
+		}
+		if frame := h.app.keyboardRects[id]; frame.W > 0 && frame.H > 0 && centerIn(frame, button) {
+			return frame, true
+		}
+	}
+	return ui.Rect{}, false
+}
+
 // Every button of a page can be reached with Tab and the arrows alone.
 func TestKeyboardEveryButtonOfChangesIsReachable(t *testing.T) {
 	h, _ := changesTestApp(t, nil)
@@ -94,6 +132,8 @@ func TestKeyboardEveryButtonOfChangesIsReachable(t *testing.T) {
 
 func TestKeyboardEveryButtonOfHistoryIsReachable(t *testing.T) {
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.selectedCommit = 0
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
 	h.app.keyboardFocus = "sidebar"
@@ -114,6 +154,114 @@ func TestKeyboardEveryButtonOfHistoryIsReachable(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Fatalf("Tab and the arrows never reach: %q", missing)
+	}
+}
+
+// Default professional History has its own flat reading view. Keep its real
+// buttons reachable without switching that page back to the classic layout.
+func TestKeyboardEveryButtonOfProfessionalHistoryIsReachable(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.selectedCommit = 0
+	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
+	h.app.keyboardFocus = "commits"
+	for range 6 {
+		h.refresh()
+	}
+	if !h.app.professionalShellActive() {
+		t.Fatal("a regular Git repository did not use the professional shell")
+	}
+	want := reachableControls(h, h.app)
+	seen := walkWithKeys(h, 100)
+	var missing []string
+	for name := range want {
+		if !seen[name] {
+			missing = append(missing, name)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Fatalf("Tab and the arrows never reach professional History controls: %q", missing)
+	}
+}
+
+// Tab enters the professional header's native focus group, Left and Right walk
+// its real buttons, and Tab leaves the group for the activity rail. The custom
+// cycle still reaches the status strip and its real controls afterwards.
+func TestKeyboardProfessionalShellChromeIsReachable(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.setWorkspaceTab(sectionChanges)
+	h.refresh()
+	if !h.app.professionalShellActive() {
+		t.Fatal("a regular Git repository did not use the professional shell")
+	}
+	h.app.keyboardFocus = "toolbar"
+	for range 4 {
+		h.refresh()
+	}
+	h.tester.Key(0, ui.KeyTab)
+	for range 4 {
+		h.refresh()
+	}
+	first, ok := focusedButton(h)
+	if !ok || first.Name != "Repository actions" {
+		t.Fatalf("Tab did not enter the professional header at Repository actions: %+v", first)
+	}
+	seen := map[string]bool{first.Name: true}
+	visited := map[string]bool{focusedButtonKey(first): true}
+	for range 32 {
+		h.tester.Key(0, ui.KeyRight)
+		for range 4 {
+			h.refresh()
+		}
+		cur, ok := focusedButton(h)
+		if !ok {
+			t.Fatal("Right dropped focus inside the professional header")
+		}
+		key := focusedButtonKey(cur)
+		if visited[key] {
+			break
+		}
+		visited[key] = true
+		seen[cur.Name] = true
+	}
+	for _, label := range []string{
+		"Workspace", "Changes", "History", "Switch branch",
+		"Fetch", "Pull", "Push", "Show in file manager",
+		"Open branch comparison", "More actions",
+	} {
+		if !seen[label] {
+			t.Errorf("Right never reaches the professional header action %q", label)
+		}
+	}
+	// The walk stops with focus back at the group's entry, so one native Tab
+	// leaves the header for the activity rail.
+	h.tester.Key(0, ui.KeyTab)
+	for range 4 {
+		h.refresh()
+	}
+	rail := map[string]bool{}
+	for range 12 {
+		if info, ok := focusedButton(h); ok {
+			rail[info.Name] = true
+			if info.Name == "Settings" {
+				break
+			}
+		}
+		h.tester.Key(0, ui.KeyTab)
+		for range 4 {
+			h.refresh()
+		}
+	}
+	for _, label := range []string{"Directory tree", "Branches", "Navigation configuration", "Settings"} {
+		if !rail[label] {
+			t.Errorf("Tab leaves the header but never reaches the rail action %q", label)
+		}
+	}
+	status := walkWithKeys(h, 100)
+	for _, label := range []string{"Appearance", "Storage & cache"} {
+		if !status[label] {
+			t.Errorf("the keyboard cycle never reaches the status control %q", label)
+		}
 	}
 }
 

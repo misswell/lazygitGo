@@ -475,6 +475,9 @@ func openWithRealServer(t *testing.T, id, name string, files map[string]string) 
 		for _, status := range h.app.codeLanguageServerStatuses() {
 			said = append(said, fmt.Sprintf("%+v", status))
 		}
+		for _, diagnostic := range document.state.Diagnostics() {
+			said = append(said, fmt.Sprintf("diagnostic %d..%d: %s", diagnostic.Start, diagnostic.End, diagnostic.Message))
+		}
 		for _, action := range h.app.code.languageActions {
 			said = append(said, "action "+action.Title)
 		}
@@ -583,7 +586,11 @@ func TestRealTypeScript(t *testing.T) {
 	})
 	// A quick fix found by its diagnostic's code.
 	document.state.Buffer.Set("greetPerson(\"a\")\n")
-	wait("the missing name", func() bool { return len(document.state.Diagnostics()) > 0 })
+	wait("the missing name", func() bool {
+		return slices.ContainsFunc(document.state.Diagnostics(), func(d editor.Diagnostic) bool {
+			return d.Start <= 2 && d.End >= 2 && strings.Contains(d.Message, "Cannot find name 'greetPerson'")
+		})
+	})
 	document.state.Select(2, 2)
 	h.app.requestLanguageCodeActions(document)
 	at := -1

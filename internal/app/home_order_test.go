@@ -2,9 +2,11 @@ package app
 
 import "testing"
 
-// The Home page's header buttons are in this order, left to right.
+// The classic Home page's header buttons are in this order, left to right.
 func TestHomeHeaderOrdersKeyboardShortcutsBeforeTheme(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	keys, found := h.tester.Find("Keyboard shortcuts")
 	if !found {
 		t.Fatal("no Keyboard shortcuts button")

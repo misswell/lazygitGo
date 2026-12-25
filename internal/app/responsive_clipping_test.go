@@ -184,6 +184,8 @@ func assertHeaderControlsFit(t *testing.T, tester *ui.Tester, labels ...string) 
 
 func TestActiveRebaseMovesOperationActionsOutOfHeader(t *testing.T) {
 	h, _ := operationTestApp(t, richRebaseOperation())
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	for _, dark := range []bool{false, true} {
 		h.tester.SetDark(dark)
 		for _, width := range []int{1280, 960, 720, 960, 1280, 720} {
@@ -214,6 +216,8 @@ func TestActiveRebaseMovesOperationActionsOutOfHeader(t *testing.T) {
 
 func TestOrdinaryBranchHeaderKeepsItsIdentityAndActions(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	for _, dark := range []bool{false, true} {
 		h.tester.SetDark(dark)
 		for _, width := range []int{1280, 960, 720, 1280} {

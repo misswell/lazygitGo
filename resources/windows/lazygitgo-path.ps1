@@ -4,9 +4,9 @@ param(
     [string]$Action
 )
 
-$installDir = $env:LAZYGITGO_INSTALL_DIR
+$installDir = $env:UGITGO_INSTALL_DIR
 if ([string]::IsNullOrWhiteSpace($installDir)) {
-    throw 'LAZYGITGO_INSTALL_DIR is not set'
+    throw 'UGITGO_INSTALL_DIR is not set'
 }
 $installDir = $installDir.TrimEnd('\')
 

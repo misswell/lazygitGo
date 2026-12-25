@@ -110,9 +110,11 @@ func TestLazyGitStyleWorkflowShortcuts(t *testing.T) {
 	t.Run("rename selected stash", func(t *testing.T) {
 		h, _ := menuTestAppWithCalls(t)
 		h.app.snapshot.Stashes = []repository.Stash{{Index: 0, Name: "WIP: verify bindings", Hash: "stashhash"}}
-		if err := h.tester.Click("Stash"); err != nil {
+		h.refresh()
+		if err := h.tester.Click("Stashed Changes"); err != nil {
 			t.Fatal(err)
 		}
+		h.refresh()
 		if err := h.tester.Click("WIP: verify bindings"); err != nil {
 			t.Fatalf("select the stash: %v", err)
 		}

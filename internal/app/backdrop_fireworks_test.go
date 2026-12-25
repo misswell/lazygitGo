@@ -153,7 +153,7 @@ func TestFireworksBeginWithAnEmptySky(t *testing.T) {
 // goes on when only its look changes.
 func TestFireworksOpenWhenChosen(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	run := func(seconds int) {
 		redraw()
 		tt.Frame()

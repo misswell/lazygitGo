@@ -18,8 +18,8 @@ func TestTrayMenuOffersOpenAndQuit(t *testing.T) {
 	if len(items) != 3 {
 		t.Fatalf("the tray menu has %d items, want 3", len(items))
 	}
-	if items[0].Label != "Open lazygitGo" {
-		t.Errorf("the first item is %q, want Open lazygitGo", items[0].Label)
+	if items[0].Label != "Open ugitgo" {
+		t.Errorf("the first item is %q, want Open ugitgo", items[0].Label)
 	}
 	if items[1].Type != mygo.MenuItemSeparator {
 		t.Errorf("the second item is %q, want a separator", items[1].Type)
@@ -39,7 +39,7 @@ func TestTrayMenuStartsWithOpenForActiveRepository(t *testing.T) {
 	page.app.snapshot.Files = []repository.File{{Path: "main.go", Status: " M"}}
 
 	items := trayMenu().Items()
-	if items[0].Label != "Open lazygitGo" || items[0].Disabled {
+	if items[0].Label != "Open ugitgo" || items[0].Disabled {
 		t.Fatalf("the first tray item should open the window, got %+v", items[0])
 	}
 }
@@ -70,7 +70,7 @@ func TestTrayMenuFollowsTheLanguage(t *testing.T) {
 	currentLanguage = "zh-Hans"
 
 	items := trayMenu().Items()
-	if items[0].Label != "打开 lazygitGo" || items[2].Label != "退出" {
+	if items[0].Label != "打开 ugitgo" || items[2].Label != "退出" {
 		t.Fatalf("the menu stayed English: %q, %q", items[0].Label, items[2].Label)
 	}
 }

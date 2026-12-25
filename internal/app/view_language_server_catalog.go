@@ -14,7 +14,7 @@ func (a *app) languageServerCatalog() {
 		flatIconButton("Add custom language server", "Add a custom language server", plusIcon, 15, 4, nil,
 			func() { a.openCustomLanguageServerForm("") })
 	})
-	ui.Text(tr("Search, download, update, and configure language servers managed by lazygitGo.")).
+	ui.Text(tr("Search, download, update, and configure language servers managed by ugitgo.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
 	if a.location.IsRemote() {
 		// Asks the host what it has, for the rows below.

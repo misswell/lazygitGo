@@ -49,7 +49,7 @@ var nativeReviewSpanish = map[string]string{
 	"Stash my changes first, so the checkouts cannot overwrite them (if any)": "Guardar primero los cambios locales en un stash para evitar que se sobrescriban al hacer checkout",
 	"Summaries over 72 characters get cut off in most Git tools":              "Los resúmenes de más de 72 caracteres se cortan en la mayoría de las herramientas Git",
 	"The author becomes the name and email in your Git configuration. Rewriting an older commit gives it and every later commit new hashes.": "El autor pasa a identificarse con el nombre y el correo de tu configuración de Git. Reescribir un commit anterior da hashes nuevos a ese commit y a todos los posteriores.",
-	"The close button quits lazygitGo.": "El botón de cerrar cierra lazygitGo.",
+	"The close button quits ugitgo.": "El botón de cerrar cierra ugitgo.",
 	"The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.":               "El índice de búsqueda de código está listo, así que buscar en todo el código es rápido. Se mantiene al día por sí solo cuando cambian los archivos.",
 	"The remote could not be checked; this is as of the last fetch.":                                                                     "No se pudo comprobar el remoto; los datos son del último fetch.",
 	"They are applied to the working tree oldest first and stay in the stash list. The first one that cannot be applied stops the rest.": "Se aplican al árbol de trabajo del más antiguo al más reciente y permanecen en la lista de stashes. El primero que no se pueda aplicar detiene el resto.",

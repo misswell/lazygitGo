@@ -7,7 +7,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-const reviewLocalStatusMessage = "Review marks are only a status in lazygitGo; they do not change Git information."
+const reviewLocalStatusMessage = "Review marks are only a status in ugitgo; they do not change Git information."
 
 type reviewUIState struct {
 	files        map[string]bool

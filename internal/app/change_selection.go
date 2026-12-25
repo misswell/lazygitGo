@@ -231,6 +231,19 @@ func (a *app) stageBatch(files []repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	if a.professionalPendingIndependent() {
+		if err := a.professionalPendingMoveFiles(files, stage); err != nil {
+			a.notify("warning", tr("Cannot change pending selection"), err.Error())
+			return
+		}
+		a.cancelChangeSelection(!stage)
+		title := "Removed the selected files from pending commit"
+		if stage {
+			title = "Added the selected files to pending commit"
+		}
+		a.notify("success", title, "")
+		return
+	}
 	// A stage is only confirmed once the new status shows it happened.
 	message := tr("Unstaged the selected files")
 	if stage {

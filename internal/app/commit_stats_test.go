@@ -13,6 +13,8 @@ func TestCommitBlocksStayVisibleAcrossRowStates(t *testing.T) {
 	for _, section := range []int{sectionHistory, sectionGraph} {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
+			useClassicRegressionLayout(t, h.app)
+			h.refresh()
 			h.app.workspaceTab = section
 			h.refresh()
 			h.settle(t)

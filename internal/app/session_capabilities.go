@@ -24,6 +24,19 @@ func requireWorkingTreeDiffSession(session repository.Session) workingTreeDiffSe
 	return session.(workingTreeDiffSession)
 }
 
+// readWorkingTreeDiff reads one file's diff. Independent pending rows combine
+// the Git index and working tree, so they use the complete HEAD-to-worktree
+// read when the session provides it. Other modes and adapters keep the
+// existing one-sided Diff path.
+func readWorkingTreeDiff(ctx context.Context, session repository.Session, file repository.File, options repository.DiffOptions, independent bool) (repository.Diff, error) {
+	if independent {
+		if reader, ok := session.(repository.WorkingTreeDiffSession); ok {
+			return reader.WorkingTreeDiff(ctx, file, options)
+		}
+	}
+	return requireWorkingTreeDiffSession(session).Diff(ctx, file, options)
+}
+
 func requireBranchCommitsSession(session repository.Session) branchCommitsSession {
 	return session.(branchCommitsSession)
 }

@@ -59,13 +59,13 @@ func init() {
 			"Fichiers texte",
 			"텍스트 파일",
 		},
-		"lazygitGo closed unexpectedly last time": {
-			"lazygitGo 上次意外退出",
-			"lazygitGo 上次意外結束",
-			"前回 lazygitGo が予期せず終了しました",
-			"lazygitGo se cerró inesperadamente la última vez",
-			"lazygitGo s’est fermé de façon inattendue la dernière fois",
-			"지난번에 lazygitGo가 예기치 않게 종료되었습니다",
+		"ugitgo closed unexpectedly last time": {
+			"ugitgo 上次意外退出",
+			"ugitgo 上次意外結束",
+			"前回 ugitgo が予期せず終了しました",
+			"ugitgo se cerró inesperadamente la última vez",
+			"ugitgo s’est fermé de façon inattendue la dernière fois",
+			"지난번에 ugitgo가 예기치 않게 종료되었습니다",
 		},
 		"A crash log was kept on this computer. Nothing was sent.": {
 			"崩溃日志已保存在本机，没有发送给任何人。",

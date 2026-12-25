@@ -440,14 +440,33 @@ func TestCommandPaletteCustomCommandCanBeEdited(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if s.palette.open || !a.settingsUI.open || !a.settingsUI.customCommandFormOpen || a.settingsUI.customCommandFormEdit != 0 {
-		t.Fatalf("the edit form did not open for the command: palette=%v settings=%v form=%v edit=%d",
-			s.palette.open, a.settingsUI.open, a.settingsUI.customCommandFormOpen, a.settingsUI.customCommandFormEdit)
+	finishFrames(tt)
+	settings := s.settingsTab()
+	if settings == nil || s.activeTab() != settings || settings.repository() {
+		t.Fatalf("Edit command did not activate a real Settings tab: active=%v settings=%v",
+			s.activeTab(), settings)
 	}
-	a.settingsUI.customCommandFormName = "pull main"
-	a.settingsUI.customCommandFormCommand = "git pull --ff-only origin main"
-	a.submitCustomCommandForm()
-	a.settingsUI.open = false
+	settingsApp := settings.app
+	if s.palette.open || !settingsApp.settingsUI.open || !settingsApp.settingsUI.customCommandFormOpen ||
+		settingsApp.settingsUI.customCommandFormEdit != 0 {
+		t.Fatalf("the edit form did not open for the command: palette=%v settings=%v form=%v edit=%d",
+			s.palette.open, settingsApp.settingsUI.open, settingsApp.settingsUI.customCommandFormOpen,
+			settingsApp.settingsUI.customCommandFormEdit)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, tr("Custom command")); !ok {
+		t.Fatal("the edit command form did not render over the Settings tab")
+	}
+	settingsApp.settingsUI.customCommandFormName = "pull main"
+	settingsApp.settingsUI.customCommandFormCommand = "git pull --ff-only origin main"
+	settingsApp.submitCustomCommandForm()
+	settingsApp.closeSettings()
+	s.applyPending()
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	if s.settingsTab() != nil || s.activeTab() != s.tabOf(a) {
+		t.Fatalf("closing the edit form did not return to the repository: %v", s.tabTitles())
+	}
 	s.openCommandPalette()
 	ctx := commandContext{Shell: s, App: a}
 	found := false
@@ -490,6 +509,8 @@ func TestCommandPaletteOpensOverInlineFormsButNotDialogs(t *testing.T) {
 // it must not keep the palette (or the window's shortcuts) from working.
 func TestClosedSettingsFormDoesNotBlockThePalette(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
+	s.settings.ClassicLayout = true
+	a.settings.ClassicLayout = true
 	a.openSettingsSection(settingsPageCommands)
 	a.openCustomCommandForm(-1)
 	a.closeSettings()

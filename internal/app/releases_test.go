@@ -13,37 +13,51 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/datadir"
 )
 
-func TestReleaseConfigUsesLazygitGoIdentity(t *testing.T) {
+func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	data, err := os.ReadFile("../../mygo.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var config struct {
-		Name, Slug, Identifier, Version string
-		Updates                         struct{ GitHub, PublicKey string }
-		Windows                         struct{ DisplayName, InstallDirName string }
-		Linux                           struct{ Command string }
+		Name, Slug, Identifier, Version, Main string
+		Updates                               json.RawMessage `json:"updates"`
+		Windows                               struct{ DisplayName, InstallDirName string }
+		Linux                                 struct{ Command string }
 	}
 	if err := json.Unmarshal(data, &config); err != nil {
 		t.Fatal(err)
 	}
+	if appName != "ugitgo" || legacyAppName != "lazygitGo" {
+		t.Fatalf("application names = %q, %q; want ugitgo, lazygitGo", appName, legacyAppName)
+	}
 	if config.Name != appName || config.Windows.DisplayName != appName {
 		t.Errorf("packaged names = %q, %q; want %q", config.Name, config.Windows.DisplayName, appName)
 	}
-	if config.Slug != "lazygitgo" || config.Windows.InstallDirName != appName || config.Linux.Command != "lazygitgo" {
+	if config.Slug != "ugitgo" || config.Windows.InstallDirName != "ugitgo" || config.Linux.Command != "ugitgo" {
 		t.Errorf("distribution slug, Windows installation directory and Linux command = %q, %q, %q",
 			config.Slug, config.Windows.InstallDirName, config.Linux.Command)
 	}
-	if config.Identifier != "dev.lazygitgo.desktop" {
-		t.Errorf("bundle identifier = %q, want dev.lazygitgo.desktop", config.Identifier)
+	if config.Main != "./cmd/lazygitGo" {
+		t.Errorf("CLI entry = %q, want ./cmd/lazygitGo", config.Main)
 	}
-	if config.Updates.GitHub != "FleetingEcho/lazygitGo" ||
-		config.Updates.PublicKey != "1rrogZ62wSzE01n1qmMjC5ZWdTf18oXbVz34aN/zShw=" {
-		t.Error("the release must use the project's update feed and signing key")
+	if config.Identifier != "dev.misswell.ugitgo" {
+		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
+	}
+	if config.Version != "0.1.0" {
+		t.Errorf("version = %q, want 0.1.0", config.Version)
+	}
+	if len(config.Updates) != 0 {
+		t.Errorf("updates = %s; automatic installation must stay disabled until an independent key is configured", config.Updates)
+	}
+	const fork = "https://github.com/misswell/lazygitGo"
+	if projectRepositoryURL != fork ||
+		latestReleaseAPI != "https://api.github.com/repos/misswell/lazygitGo/releases/latest" ||
+		releasesWebBase != fork+"/releases" {
+		t.Fatalf("release endpoints = %q, %q, %q; want only the fork", projectRepositoryURL, latestReleaseAPI, releasesWebBase)
 	}
 }
 
-func TestDefaultDataDirectoryIsNamedAfterTheApp(t *testing.T) {
+func TestDefaultDataDirectoryUsesUgitgoName(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uses XDG directories to isolate MyGo's default paths")
 	}
@@ -51,6 +65,7 @@ func TestDefaultDataDirectoryIsNamedAfterTheApp(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	t.Setenv(datadir.DataDirEnvironment, "")
+	t.Setenv(datadir.LegacyDataDirEnvironment, "")
 	oldName := mygo.App.Name()
 	t.Cleanup(func() { mygo.App.SetName(oldName) })
 	mygo.App.SetName(appName)
@@ -63,6 +78,61 @@ func TestDefaultDataDirectoryIsNamedAfterTheApp(t *testing.T) {
 	}
 }
 
+func TestUpdatesRemainManualUntilASignedFeedIsConfigured(t *testing.T) {
+	s := newShell(nil)
+	watchUpdater(s)
+	if s.packageUpdate.install != nil || s.updaterEnabled {
+		t.Fatalf("automatic installation enabled without a signed update feed: install=%v enabled=%v", s.packageUpdate.install != nil, s.updaterEnabled)
+	}
+	if s.checkForUpdates == nil {
+		t.Fatal("manual release page action is missing")
+	}
+	s.checkForUpdates()
+}
+
+func TestReleaseWorkflowOnlyVerifiesTags(t *testing.T) {
+	release, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(release)
+	for _, forbidden := range []string{
+		"contents: write", "draft-release:", "build:", "publish:", "go tool mygo build",
+		"MYGO_UPDATER_PRIVATE_KEY", "-upload", "gh release", "--draft=false",
+	} {
+		if strings.Contains(script, forbidden) {
+			t.Errorf("tag workflow still contains unattended release step %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		`tags: ["v*"]`, "uses: ./.github/workflows/verify.yml", "contents: read",
+	} {
+		if !strings.Contains(script, required) {
+			t.Errorf("tag workflow lacks %q", required)
+		}
+	}
+
+	verify, err := os.ReadFile("../../.github/workflows/verify.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verification := string(verify)
+	for _, required := range []string{
+		"go tool mygo vet .",
+		"LAZYGITGO_TEST_REQUIRE_OPENSSH",
+		"scripts/test-shard.sh",
+		"TestJJ",
+		"build/linux-amd64/ugitgo",
+		"ugitgo_$(jq -r .version mygo.json)_amd64.deb",
+		"dev.misswell.ugitgo",
+		"build/windows-amd64/ugitgo.exe",
+	} {
+		if !strings.Contains(verification, required) {
+			t.Errorf("verification workflow lacks %q", required)
+		}
+	}
+}
+
 // The app always has a version to show, even when it runs from `go run` and
 // the build carried none.
 func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
@@ -71,5 +141,8 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	}
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
+	}
+	if appVersionFallback != "0.1.0" {
+		t.Fatalf("fallback version = %q, want 0.1.0", appVersionFallback)
 	}
 }

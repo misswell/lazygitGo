@@ -126,6 +126,8 @@ func gripRect(t *testing.T, tester *ui.Tester, horizontal bool) ui.Rect {
 // the layout, and checks each orientation keeps its own size across switches.
 func TestCommitDetailsDividersKeepIndependentSizes(t *testing.T) {
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.pathUserData = t.TempDir()
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 
@@ -302,16 +304,20 @@ func dismissToasts(t *testing.T, h *harness) {
 // Push ask first, and Refresh re-reads the repository.
 func TestRepositoryActionsStayAvailableWhileDiffMaximized(t *testing.T) {
 	h, calls := maximizedFixture(t)
-	for _, label := range []string{"Fetch", "Pull", "Push", "Refresh", "Settings"} {
+	for _, label := range []string{"Fetch", "Pull", "Push"} {
 		if _, found := h.tester.Find(label); !found {
 			t.Fatalf("the whole-window diff has no %q control: %q", label, h.texts())
 		}
 	}
+	openRepositoryMoreActionsMenu(t, h.tester)
+	drawnMenuItemAccess(t, h.tester, "Refresh")
+	drawnMenuItemAccess(t, h.tester, "Settings")
 
 	snapshots := countCalls(calls, "snapshot")
-	if err := h.tester.Click("Refresh"); err != nil {
+	if err := chooseMenuPath(h.tester, "Refresh"); err != nil {
 		t.Fatalf("click Refresh: %v", err)
 	}
+	h.tester.Frame()
 	h.waitFor(t, "the refresh to re-read the repository", func() bool { return countCalls(calls, "snapshot") > snapshots })
 	h.waitFor(t, "the refresh to finish", func() bool { return !h.app.actionBusy })
 
@@ -486,7 +492,18 @@ func TestCommitRefreshButtonReloadsCommits(t *testing.T) {
 			a.actionBusy = true
 			a.changed()
 			tt.Frame()
-			_ = tt.Click("Refresh commits") // a disabled button does not run
+			if tab.section == sectionHistory {
+				openHistoryMoreActionsMenu(t, tt)
+				item := drawnMenuItemAccess(t, tt, "Refresh commits")
+				if !item.Disabled {
+					t.Fatal("Refresh commits is enabled while another repository action runs")
+				}
+				tt.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
+				tt.Frame()
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				_ = tt.Click("Refresh commits") // a disabled button does not run
+			}
 			tt.Frame()
 			if got := opener.readCount(); got != 0 {
 				t.Fatalf("the disabled refresh read the repository %d time(s)", got)
@@ -503,8 +520,12 @@ func TestCommitRefreshButtonReloadsCommits(t *testing.T) {
 				Commits:  testCommits("made elsewhere", "second", "first"),
 			}
 			opener.set(external)
-			if err := tt.Click("Refresh commits"); err != nil {
-				t.Fatalf("click Refresh commits: %v", err)
+			if tab.section == sectionHistory {
+				pickHistoryMenuAction(t, tt, "Refresh commits")
+			} else {
+				if err := tt.Click("Refresh commits"); err != nil {
+					t.Fatalf("click Refresh commits: %v", err)
+				}
 			}
 			for range 20 {
 				if !a.actionBusy {

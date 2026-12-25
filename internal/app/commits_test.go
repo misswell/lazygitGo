@@ -429,6 +429,8 @@ func TestTheCommitDiffFollowsTheCommitChosen(t *testing.T) {
 // row.
 func TestTheCommitFilesAndDiffShareTheirHeight(t *testing.T) {
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	// The files stack above the diff only in the top/bottom layout; the
 	// default left/right layout separates them side by side instead.
 	h.app.commitDetailsLayout = commitDetailsTopBottom

@@ -1075,6 +1075,9 @@ func (a *app) openCodeLocationMode(path string, line, column int, pinned bool) {
 	if a.snapshot.Root == "" || !validCodeRelativePath(path) {
 		return
 	}
+	if a.workspaceTab == sectionCode {
+		a.leaveProfessionalWorkspaceForEditor()
+	}
 	a.openCodeDocumentLocation(path, "", false, line, column, pinned)
 }
 

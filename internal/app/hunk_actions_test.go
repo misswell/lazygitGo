@@ -355,11 +355,16 @@ func TestRejectedHunkPatchLeavesTheChangesPageUsable(t *testing.T) {
 		t.Fatalf("error = %q", h.app.actionError)
 	}
 	h.waitFor(t, "the diff to be read again", func() bool { return diffReads() > before && h.app.diffState != nil && !h.app.diffLoading })
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Stage hunk"); !ok {
 		t.Fatalf("the hunk toolbar is gone after the rejection: %q", h.texts())
 	}
+	if err := h.tester.Click("Dismiss notification"); err != nil {
+		t.Fatalf("dismiss the rejected hunk notification: %v", err)
+	}
+	h.refresh()
 	h.app.session = good
+	h.refresh()
 	if err := h.tester.Click("Stage hunk"); err != nil {
 		t.Fatal(err)
 	}

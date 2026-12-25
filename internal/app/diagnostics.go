@@ -72,7 +72,7 @@ func (s *shell) tellOfCrash() {
 		return
 	}
 	a.notifyToast(appToast{
-		kind: "warning", title: "lazygitGo closed unexpectedly last time",
+		kind: "warning", title: "ugitgo closed unexpectedly last time",
 		description: tr("A crash log was kept on this computer. Nothing was sent."),
 		action:      "Export diagnostics", onAction: a.exportDiagnostics,
 		timeout: 30 * time.Second,
@@ -89,7 +89,7 @@ func writeDiagnostics(w io.Writer) error {
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
 	out := bufio.NewWriter(w)
-	fmt.Fprintf(out, "lazygitGo diagnostics\n\n"+
+	fmt.Fprintf(out, "ugitgo diagnostics\n\n"+
 		"This file was made on your computer and was not sent anywhere. Secrets and your home folder were taken out,\n"+
 		"but error messages can still name files, branches and servers. Read it before you share it.\n\n"+
 		"== Application ==\n\nVersion: %s\nSystem: %s/%s, %d CPUs\nGo: %s\nMade: %s\nRunning for: %s\nMemory: %d MiB in use, %d MiB from the system\nGoroutines: %d\nGit: %s\n",

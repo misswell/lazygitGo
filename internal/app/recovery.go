@@ -283,7 +283,7 @@ func (a *app) confirmDeleteWorkSnapshot(snapshot repository.WorkSnapshot) {
 	a.askConfirm(confirmRequest{
 		title:        "Delete Saved Work",
 		message:      trf("Delete %s?", snapshot.Name),
-		detail:       "The entry will no longer be discoverable in lazygitGo. This cannot be undone from the app.",
+		detail:       "The entry will no longer be discoverable in ugitgo. This cannot be undone from the app.",
 		confirmLabel: "Delete",
 		destructive:  true,
 		run: func() {

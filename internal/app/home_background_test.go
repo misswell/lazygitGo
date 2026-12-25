@@ -157,8 +157,14 @@ func TestHomeBackgroundUploadPreviewsAndPersists(t *testing.T) {
 	if _, ok := tt.Find("Home background"); !ok {
 		t.Fatalf("Home does not render the selected image: %q", tt.Texts())
 	}
-	if err := tt.Click("Folder path"); err != nil {
+	if err := tt.Click("Open repository"); err != nil {
 		t.Fatalf("the background intercepts the repository controls: %v", err)
+	}
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	if !tt.HasText("Repository manager") {
+		t.Fatalf("the background blocked the repository manager: %q", tt.Texts())
 	}
 }
 

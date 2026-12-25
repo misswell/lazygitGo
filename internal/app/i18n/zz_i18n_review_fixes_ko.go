@@ -125,8 +125,8 @@ var nativeReviewKorean = map[string]string{
 	"Who contributed to the active repository, how much, and what they committed":                           "현재 저장소에 누가 얼마나 기여했고 어떤 커밋을 했는지",
 	"Who contributed to this repository, how much, and what they committed":                                 "이 저장소에 누가 얼마나 기여했고 어떤 커밋을 했는지",
 	"at %s · %s": "%s · %s",
-	"jj leaves HEAD detached, so check out a branch before committing. A commit that Git rewrites can show up in jj as a divergent change.":           "jj는 HEAD를 분리 상태로 두므로 커밋하기 전에 브랜치를 체크아웃하세요. Git이 다시 쓴 커밋은 jj에서 분기된 변경으로 보일 수 있습니다.",
-	"lazygitGo saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "lazygitGo는 먼저 현재 작업 중 내용을 저장한 뒤 체크포인트의 스테이지된 파일, 스테이지되지 않은 파일, 추적되지 않는 파일을 복원합니다. 더 새로운 커밋이 있으면 복원할 수 없습니다.",
+	"jj leaves HEAD detached, so check out a branch before committing. A commit that Git rewrites can show up in jj as a divergent change.":        "jj는 HEAD를 분리 상태로 두므로 커밋하기 전에 브랜치를 체크아웃하세요. Git이 다시 쓴 커밋은 jj에서 분기된 변경으로 보일 수 있습니다.",
+	"ugitgo saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "ugitgo는 먼저 현재 작업 중 내용을 저장한 뒤 체크포인트의 스테이지된 파일, 스테이지되지 않은 파일, 추적되지 않는 파일을 복원합니다. 더 새로운 커밋이 있으면 복원할 수 없습니다.",
 	"the change courier": "변경 전달",
 	"title":              "제목",
 }

@@ -151,7 +151,7 @@ var nativeReviewZhHans = map[string]string{
 	"Shown in the full-size view.":                                                                  "已在最大化视图中显示。",
 	"Some stored shortcuts were ignored: %s":                                                        "部分已保存的快捷键被忽略：%s",
 	"Stopped fetching %s.":                                                                          "已停止获取 %s。",
-	"Terminal: open a Git repository or folder path directly in lazygitGo":                          "终端：直接在 lazygitGo 中按路径打开 Git 仓库或文件夹",
+	"Terminal: open a Git repository or folder path directly in ugitgo":                             "终端：直接在 ugitgo 中按路径打开 Git 仓库或文件夹",
 	"The Overview reads these for recent commits. Nothing is changed or fetched.":                   "此概览仅读取这些仓库的近期提交，不会修改任何内容，也不会执行获取操作。",
 	"These are fully trusted local shell commands, not sandboxed. They may use the network and write files. SSH workspaces disable Continue checks.": "这些是完全受信任的本地 Shell 命令，不在沙箱中运行。它们可以联网和写入文件。SSH 工作区已禁用“继续”前的检查。",
 	"This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.":                                           "这会跳过 pre-commit 和 commit-msg 钩子，本次提交将不会运行其中的检查。",

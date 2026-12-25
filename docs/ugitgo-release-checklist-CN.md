@@ -1,0 +1,51 @@
+# ugitgo 首次 GitHub 发布与 macOS 公证检查
+
+本清单补充 `docs/verification.md` 和 `docs/ugitgo-parity-CN.md`。目标是从同一 Git 提交交付可独立运行、经 Apple 公证的 macOS 应用和磁盘映像，并保留原有跨平台验证。只把已核验的提交、版本、架构和附件写入发布说明。
+
+## 一、版本及更新来源
+
+1. 核对当前 fork 的所有者、默认分支、候选提交、版本和远端标签。只向当前授权的 fork 发布。版本必须在包元数据、关于窗口、发布说明和 Git 标签中一致。已有标签不得覆盖。
+2. 检查 `mygo.json` 的应用标识、slug、更新仓库和验证公钥，`internal/app/releases.go` 及 `releases_package.go` 的页面及 API 地址。逐一检查安装路径、命令行入口、单实例锁和数据目录。共存测试必须证明启动 ugitgo 不会转交给正在运行的上游应用，旧配置、仓库和未保存内容不受影响。明确需要兼容的旧数据须有备份和回滚方案。
+3. 检查 `.github/workflows/release.yml` 的标签触发规则。当前改造后的工作流只调用 Verify。发布前确认所有上传目标均为 fork，草稿只有在最终公证件验证后才能公开。不能把本地公证件与 CI 生成的另一份未经公证的包混用。
+4. MyGo 上传需要独立的更新签名配置，Apple Developer ID 不能替代它。确认更新签名私钥可通过安全入口使用，公钥属于本产品。禁止沿用上游的发布目标或通过关闭验证规避失败。凭据只保存在系统钥匙串或授权的密钥管理服务中。
+
+## 二、回归矩阵
+
+| 触发条件 | 预期结果与自动化入口 | 还需在原生应用中核实 |
+| --- | --- | --- |
+| 新装、升级、恢复标签、显式启动项 | 运行 TestParityWorkspace 系列和设置兼容测试。检查缺少配置字段、未知值和旧数据恢复 | 普通新仓库默认工作区，指定编辑器或恢复会话不丢失，旧版可并行运行 |
+| 首页路径入口更改 | 通过真实控件进入路径页并回车，检查新建、收藏、远程、失败重试。执行 Home、Recent、Picker 及依赖 openFixture 的测试 | 中文快捷键、焦点、双击和小窗口命中范围 |
+| 暂存区已有内容、部分暂存、钩子或并发更新 | TestParitySelectedCommit、TestParityWorkingTreeDiff、TestParityIndependentPending。验证原索引与无关路径不变，钩子拒绝和 HEAD 再推进时不丢数据 | 用隔离 Git 仓库核对双击、批量、选中提交、取消、撤销及冲突中止 |
+| 工作区与编辑器切换，异步加载和过期结果 | TestParityWorkspaceBreadcrumbDoubleClickAndBackToEditor、TestParityWorkspaceAsyncDropsStaleSessionGenerationPath、历史预览切换测试 | 切换目录和仓库后旧内容不回流，重新打开文件保留未保存编辑 |
+| 窗口变宽、变窄、拖动分隔条 | MyGo vet，TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths、TestParityShell、TestParityProfessionalChanges 和 TestParityHistory | 初始工作区、历史和变更按实测尺寸对照，手调宽度不被重置，Ctrl+H 与点击一致 |
+| 高级功能、中断与恢复 | 保留 SSH、容器、工作树、jj、恢复日记、补丁及推送确认测试。执行验证工作流的 OpenSSH、并发、jj 及各平台冒烟检查 | 只用受控测试数据验证断连、取消重试、权限不足和重启恢复。使用真实旧版和外部服务的检查独立记录 |
+
+每次候选版本先记录实际源码摘要、工具链与测试配置，执行格式检查、`go tool mygo vet .`、`CGO_ENABLED=0 GOWORK=off go test -count=1 -timeout=60m ./...` 及项目要求的竞态和各平台验证。测试脚本与说明不一致时逐项核对工作流。先处理所有失败再冻结版本。禁止以旧截图、开发版构建、跳过测试或手动勾选已验证来代替发布检查。
+
+## 三、签名、公证与交付
+
+1. 在干净的候选源码中生成容器助手，按项目的 `scripts/macoverlay` 配置 macOS 构建，核对每个目标架构。使用有效的 Developer ID Application、Hardened Runtime 和安全时间戳。检查最终程序的版本、标识、架构、权限、所有嵌套可执行文件与动态库签名。
+2. 使用项目固定版本的 MyGo 构建工具。它支持通过本地 `macos.signingIdentity` 和 `macos.notarize.keychainProfile` 配置依次公证 App 与 DMG。使用已验证的本地安全入口。检查提交结果为 Accepted，保留提交记录。网络超时先查原提交，避免盲目重复上传。
+3. 在制作 DMG 前完成 App 票据装订。用 `xcrun stapler validate`、`codesign --verify --deep --strict` 和 `spctl --assess --type execute` 验证。通过保留扩展属性的复制方式构造 DMG，签名最终 DMG 并单独公证，装订并验证 DMG 票据。验证磁盘映像、只读挂载后检查包内 App 签名与票据。对最终交付文件计算 SHA-256。
+4. 核对标签解引用后的提交、全部必需 CI 结果、草稿附件名称、架构与摘要。公开 Release 后核对下载文件的 SHA-256、签名和 Gatekeeper 结果。分别记录已推送、CI 通过、Apple 接受、票据验证、GitHub 公开及下载验证状态。
+
+## 四、首次候选的本地预检记录
+
+本轮结论为不具备发布条件。记录对应新增本清单前的工作树。没有冻结候选提交、创建远端标签、提交公证或发布 Release。
+
+| 项目 | 证据与结果 |
+| --- | --- |
+| 工作树 | `feat/professional-workflow`，基线 `93937cbf88ae3bdc9e6b15dc8076376682aace24`，124 个已跟踪文件修改，29 个新增文件。基线二进制差异加排序后的新增文件路径和内容的 SHA-256 为 `aeed8ebc065fea50f0822f335ed863fdd0a70155d07bfd954a7936a5fefed575` |
+| 工具链 | Go 1.27.3 darwin/arm64，MyGo 工具 1.0.0-beta.15，替换库 v1.0.0-beta.11.0.20261224025838-cfe0d6cbff13 |
+| 公证预检 | 本机存在有效 Developer ID Application 签名身份，ASC 公证接口只读查询成功。尚未验证正式包签名、Apple 接受、装订或 Gatekeeper |
+| 静态检查 | gofmt、git diff --check 通过。MyGo vet 未通过，`internal/app/professional_changes.go:130` 在构建视图时直接读取宽度信号。修复后复测自动宽度和手动拖动 |
+| 全量测试 | 本节前述全量命令，未要求 OpenSSH 必跑。internal/app 与 internal/repository 失败，internal/app/i18n 通过。256 个顶层测试失败，其中 129 个涉及原路径框或准备步骤，不能将每个测试都解释为独立产品缺陷 |
+| 隔离复测 | 用临时 Git 配置排除全局签名者列表后 TestCommitSignatureWithSSHKeys 通过。TestCommitDetailsShowTheSignature 仍未显示有效和无效签名标识，必须恢复该能力。原全量结果仍为失败 |
+| 发布来源 | 远端为用户的 fork，未发现已有版本标签和 Release。现有 mygo.json、releases.go、releases_package.go 仍指向上游，应用标识和单实例锁也沿用上游。仓库 Actions 密钥列表中未见 MYGO_UPDATER_PRIVATE_KEY。正式发布前重新核对配置和上传目标 |
+| 未执行 | 竞态全套、必需的跨平台 CI、真实旧版升级与数据隔离、正式打包签名、App 和 DMG 公证装订、GitHub 上传发布及下载验证 |
+
+### 第 11 轮更新
+
+首发标签定为 `v0.1.0`。本地元数据使用 `ugitgo`、`0.1.0` 和 `dev.misswell.ugitgo`。发布页指向本项目 fork，自动安装更新保持关闭，直到配置独立更新签名。旧应用的数据只做一次非覆盖迁移，不读取或删除旧钥匙串服务中的凭据。新应用登录需重新授权。
+
+第 9 轮 MyGo vet 通过。第 10 轮数据目录与翻译测试通过，正式源码因检查更新调用了不存在的方法而未通过编译。第 11 轮已修复并重新编译，筛选的版本、命令、更新、钥匙串及迁移等用例中 22 项通过，3 项语言服务安装用例因架构或外部下载条件跳过。详见同期逐页对照记录。仍有失败用例和合并阻断，不得将这批记录当作正式包的验证结果。

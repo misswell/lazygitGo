@@ -33,6 +33,7 @@ func TestEveryListPageStartsItsHeaderActionsWithRefresh(t *testing.T) {
 	for _, page := range pages {
 		t.Run(page.name, func(t *testing.T) {
 			h := menuTestApp(t)
+			useClassicRegressionLayout(t, h.app)
 			h.app.setWorkspaceTab(page.section)
 			h.refresh()
 			h.refresh()

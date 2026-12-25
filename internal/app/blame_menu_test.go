@@ -17,9 +17,12 @@ func (h *harness) openFileActions(t *testing.T) {
 }
 
 func (h *harness) menuHasItem(label string) bool {
-	for _, text := range h.texts() {
-		if text == label {
-			return true
+	for _, info := range h.tester.AccessAll() {
+		switch info.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			if info.Name == label {
+				return true
+			}
 		}
 	}
 	return false
@@ -246,6 +249,7 @@ func TestBlameTabStepsBackAndReturnsInChanges(t *testing.T) {
 func TestCommitFileBlameOpensAsATabBesideTheDiff(t *testing.T) {
 	commitHash := "c2c2c2c2"
 	h, calls := menuTestAppWithCalls(t)
+	useClassicRegressionLayout(t, h.app)
 	useRealCodeWorkspace(t, h, map[string]string{"one.txt": "current\n"})
 	h.app.session = &codeBlameTestSession{
 		fakeSession: fakeSession{calls: calls},

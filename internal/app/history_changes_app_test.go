@@ -19,9 +19,7 @@ func TestHistoryChangesSearchStartsOnSubmitAndOpensMatchingFile(t *testing.T) {
 		}}
 	h.app.setWorkspaceTab(sectionHistory)
 	h.refresh()
-	if err := h.tester.Click(historyChangesLabel); err != nil {
-		t.Fatal(err)
-	}
+	pickHistoryMenuActionFor(t, h, historyChangesLabel)
 	h.refresh()
 	if err := h.tester.Click("Text to find in changes"); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 
 func TestPackageUpdateOpensInstallDialog(t *testing.T) {
 	s, tt, updated := newShellTester(t, repository.Snapshot{Root: "/work/project"})
-	name := "lazygitgo_1.25.0_" + runtime.GOARCH + ".deb"
+	name := "ugitgo_1.25.0_" + runtime.GOARCH + ".deb"
 	release := packageRelease{
 		Version: "1.25.0", DebName: name,
 		DebURL: projectRepositoryURL + "/releases/download/v1.25.0/" + name, DebDigest: "sha256:" + strings.Repeat("a", 64),

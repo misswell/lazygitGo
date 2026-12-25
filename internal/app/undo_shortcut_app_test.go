@@ -19,6 +19,11 @@ func TestRealAppCtrlZUndoesAStageFromTheKeyboard(t *testing.T) {
 			dir, session := newStagingRepo(t)
 			before := runGitIn(t, dir, "status", "--porcelain=v1")
 			h := newFileRecoveryApp(t, dir, session)
+			h.app.professionalPendingEnterIndexMode()
+			if !h.app.professionalPendingIndexMode() {
+				t.Fatal("the Changes page did not enter Git index mode")
+			}
+			h.refresh()
 			h.app.confirm = nil
 			if path != "a.txt" {
 				// Row buttons show on the chosen row, so choose the file first.
@@ -193,6 +198,11 @@ func TestRealAppCtrlZBringsBackADiscardedFile(t *testing.T) {
 func TestStageNoticeOffersUndoThatOpensTheCtrlZDialog(t *testing.T) {
 	dir, session := newStagingRepo(t)
 	h := newFileRecoveryApp(t, dir, session)
+	h.app.professionalPendingEnterIndexMode()
+	if !h.app.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
+	h.refresh()
 	h.app.confirm = nil
 	if err := h.tester.Click("Stage a.txt"); err != nil {
 		t.Fatal(err)

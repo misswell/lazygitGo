@@ -297,9 +297,7 @@ func TestConflictAndRebaseWorkspacesSwitchBothWays(t *testing.T) {
 func TestRebaseButtonOpensTheRebaseModalOverHistory(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Open Rebase TODO"); err != nil {
-		t.Fatalf("open Rebase TODO: %v", err)
-	}
+	pickHistoryMenuActionFor(t, h, "Open Rebase TODO")
 	h.refresh()
 	if !h.app.rebaseModalOpen || h.app.workspaceTab != sectionHistory {
 		t.Fatalf("the button did not open the modal over History: open=%v tab=%d", h.app.rebaseModalOpen, h.app.workspaceTab)

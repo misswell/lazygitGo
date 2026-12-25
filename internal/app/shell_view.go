@@ -55,7 +55,6 @@ func (s *shell) surfaceView(chrome float32) {
 		})).
 		Children(func() {
 			s.titleBarView()
-			ui.Divider()
 			ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
 				// A pointer key makes the remake inspector print both pointees to
 				// compare them. An app owns repository-scale Editor and index state,

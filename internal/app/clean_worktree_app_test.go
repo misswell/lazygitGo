@@ -14,10 +14,7 @@ func TestChangesMenuOffersTheCleanUpCommands(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		h.refresh()
 	}
-	if err := h.tester.Click("More actions"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
+	openChangesMoreActionsMenu(t, h)
 	h.chooseMenuItem(t, "Clean up and discard")
 	for _, label := range []string{"Discard unstaged changes", "Remove untracked files", "Remove untracked and ignored files"} {
 		if !h.tester.HasText(label) {

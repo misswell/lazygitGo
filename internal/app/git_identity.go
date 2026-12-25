@@ -140,7 +140,7 @@ func (a *app) identitySourceText() string {
 	case "system":
 		return tr("From the Git configuration of the whole computer")
 	case "command":
-		return tr("Set by the environment lazygitGo was started from")
+		return tr("Set by the environment ugitgo was started from")
 	}
 	if a.location.IsRemote() {
 		return tr("From the Git configuration on that machine")
@@ -334,7 +334,7 @@ func (a *app) planIdentityChange(title, confirm string, destructive bool,
 				a.askConfirm(confirmRequest{
 					title: title, confirmLabel: confirm, destructive: destructive, icon: identityIcon,
 					message: "This changes your Git configuration:",
-					detail:  "A copy of each file as it is now is kept in lazygitGo's data folder.",
+					detail:  "A copy of each file as it is now is kept in ugitgo's data folder.",
 					fields:  func() { identityChangePreview(change) },
 					run:     func() { a.applyIdentityChange(change) },
 				})

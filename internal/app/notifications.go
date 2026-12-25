@@ -428,7 +428,7 @@ func toastViewport(topInset float32) {
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		// Placed by its offsets, so that with no notification it takes no
 		// room and no clicks.
-		viewport.Style(s.Position(s.Absolute), s.Top(topInset+16), s.Right(16),
+		viewport.Style(s.Position(s.Absolute), s.Top(topInset+48), s.Right(16),
 			s.Align(s.End), s.Reverse(true), s.Gap(8))
 	}, toastCard)
 }

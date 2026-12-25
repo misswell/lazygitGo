@@ -329,7 +329,7 @@ var zhHansPart3 = map[string]string{
 	"Undo %s?": "撤销 %s？",
 	"Ctrl+Z":   "Ctrl+Z",
 	"Undo %s":  "撤销 %s",
-	"lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "lazygitGo 会先确认 HEAD、分支和工作区仍与该操作匹配。如果此后有新的更改，撤销会在覆盖任何内容前停止。",
+	"ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "ugitgo 会先确认 HEAD、分支和工作区仍与该操作匹配。如果此后有新的更改，撤销会在覆盖任何内容前停止。",
 	"Undid %s":         "已撤销 %s",
 	"Undone":           "已撤销",
 	"Recoverable":      "可恢复",

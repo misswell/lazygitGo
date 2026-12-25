@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	debianExecutable = "/opt/lazygitgo/lazygitgo"
+	debianExecutable = "/opt/ugitgo/ugitgo"
 	pkexecExecutable = "/usr/bin/pkexec"
 	aptExecutable    = "/usr/bin/apt-get"
 )
@@ -53,8 +53,8 @@ func debianInstallerAvailable() bool {
 func trustedDebianAsset(asset packageRelease) bool {
 	u, err := url.Parse(asset.DebURL)
 	return err == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil &&
-		u.Path == "/FleetingEcho/lazygitGo/releases/download/v"+asset.Version+"/"+asset.DebName &&
-		asset.DebName == "lazygitgo_"+asset.Version+"_"+runtime.GOARCH+".deb" &&
+		u.Path == "/misswell/lazygitGo/releases/download/v"+asset.Version+"/"+asset.DebName &&
+		asset.DebName == "ugitgo_"+asset.Version+"_"+runtime.GOARCH+".deb" &&
 		debianSHA256(asset.DebDigest) != ""
 }
 
@@ -128,7 +128,7 @@ func takeDebianDownload(digest string) string {
 	if dir == "" {
 		return ""
 	}
-	file, err := os.Open(filepath.Join(dir, "lazygitgo.deb"))
+	file, err := os.Open(filepath.Join(dir, "ugitgo.deb"))
 	if err == nil {
 		defer file.Close()
 		sum := sha256.New()
@@ -159,7 +159,7 @@ func discardDebianDownload() {
 // installKeptDebian installs the package in dir, keeping it only when the
 // password may be asked for again.
 func installKeptDebian(digest, dir string, install func(string) error) error {
-	err := install(filepath.Join(dir, "lazygitgo.deb"))
+	err := install(filepath.Join(dir, "ugitgo.deb"))
 	if authorizationRefused(err) {
 		keepDebianDownload(digest, dir)
 	} else {
@@ -191,7 +191,7 @@ func applyDebianUpdate(ctx context.Context, client *http.Client, release package
 		return fmt.Errorf("the package download returned %s", resp.Status)
 	}
 
-	dir, err := os.MkdirTemp("", "lazygitgo-update-")
+	dir, err := os.MkdirTemp("", "ugitgo-update-")
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func applyDebianUpdate(ctx context.Context, client *http.Client, release package
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	path := filepath.Join(dir, "lazygitgo.deb")
+	path := filepath.Join(dir, "ugitgo.deb")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

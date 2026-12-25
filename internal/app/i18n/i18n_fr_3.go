@@ -329,7 +329,7 @@ var frenchPart123 = map[string]string{
 	"Undo %s?": "Annuler %s ?",
 	"Ctrl+Z":   "Ctrl+Z",
 	"Undo %s":  "Annuler %s",
-	"lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "lazygitGo vérifie d’abord que HEAD, la branche et l’arbre de travail correspondent toujours à l’opération. Tout travail plus récent arrête l’annulation avant d’écraser quoi que ce soit.",
+	"ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "ugitgo vérifie d’abord que HEAD, la branche et l’arbre de travail correspondent toujours à l’opération. Tout travail plus récent arrête l’annulation avant d’écraser quoi que ce soit.",
 	"Undid %s":         "Opération annulée : %s",
 	"Undone":           "Annulée",
 	"Recoverable":      "Récupérable",

@@ -191,7 +191,7 @@ func (a *app) cycleKeyboardStops(current string, delta int, skipRows bool) {
 	}
 	var stops []stop
 	for _, p := range a.visibleKeyboardPanes() {
-		if !frameRegions[p.id] {
+		if !frameRegions[p.id] || a.professionalKeyboardFramePane(p.id) {
 			stops = append(stops, stop{p.id, p.seq})
 		}
 	}
@@ -202,7 +202,11 @@ func (a *app) cycleKeyboardStops(current string, delta int, skipRows bool) {
 	if !skipRows {
 		for i, r := range a.buttonRows {
 			// Every row is a stop, a lone button included: nothing is left to
-			// the arrows alone.
+			// the arrows alone. A professional frame's controls already share
+			// one native group stop, so its inner rows do not stop Tab twice.
+			if a.professionalKeyboardFrameRect(r.rect) {
+				continue
+			}
 			stops = append(stops, stop{rowKey(i), r.seq})
 		}
 	}
@@ -244,9 +248,23 @@ func (a *app) cycleKeyboardStops(current string, delta int, skipRows bool) {
 			continue
 		}
 		a.keyboardFocusVisible = true
+		if a.professionalKeyboardFramePane(target) && a.focusProfessionalKeyboardFrame(target, delta) {
+			return
+		}
 		a.focusPane(target)
 		return
 	}
+}
+
+func (a *app) rowKind(n int) buttonKind {
+	if n < 0 || n >= len(a.buttonRows) {
+		return kindButton
+	}
+	span := a.buttonRows[n]
+	if span.first < 0 || span.first >= len(a.buttons) {
+		return kindButton
+	}
+	return a.buttons[span.first].kind
 }
 
 // focusRow focuses the first button of row n that takes the focus.

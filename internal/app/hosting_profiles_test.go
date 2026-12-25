@@ -290,7 +290,8 @@ func TestHostingProfileChangesSpreadBetweenTabs(t *testing.T) {
 func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	a, tester, _ := recentTester(t, recentRepository{Path: nativePath("/work/recent"), LastOpened: timeNow()})
 	a.sshSecretBackend = &fakeSSHKeychain{}
-	if err := tester.Click("Git hosting settings"); err != nil {
+	openHomeMoreToolsMenu(t, tester)
+	if err := chooseMenuPath(tester, "Git hosting settings"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -558,6 +559,7 @@ func TestHomepageHostingButtonAvailableWithSavedProfile(t *testing.T) {
 	a.settings.HostingAccounts = []hostingAccount{{Provider: hostingProviderGitHub, Name: "GitHub", URL: "https://github.example.com"}}
 	redraw()
 	tester.Frame()
+	openHomeMoreToolsMenu(t, tester)
 	button, ok := tester.Find("Git hosting settings")
 	if !ok || button.W <= 0 || button.H <= 0 {
 		t.Fatal("Homepage Git hosting button is missing")

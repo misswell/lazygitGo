@@ -199,6 +199,7 @@ func TestWorkspaceResumeAfterRestart(t *testing.T) {
 	open := func() *harness {
 		a := newApp(repository.Opener{})
 		a.pathUserData = data
+		a.loadSettings()
 		a.path = root
 		a.settings.RestoreWorkspace = true
 		h := &harness{app: a, updates: newUpdates()}
@@ -213,6 +214,8 @@ func TestWorkspaceResumeAfterRestart(t *testing.T) {
 	}
 	original := open()
 	a := original.app
+	useClassicRegressionLayout(t, a)
+	a.saveSettings()
 	a.setWorkspaceTab(sectionHistory)
 	original.refresh()
 	original.waitFor(t, "both files", func() bool { return len(a.commitFiles) == 2 })

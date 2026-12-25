@@ -32,7 +32,7 @@ func hookAndFilterCommandSpecs() []commandSpec {
 				a.closeHookForm()
 				a.settingsUI.hookForm.importing = true
 			})},
-		{ID: "hooks/copy-prompt", Label: "Copy the AI prompt for hooks", Detail: "Copy a prompt that teaches an AI to write hooks for lazygitGo",
+		{ID: "hooks/copy-prompt", Label: "Copy the AI prompt for hooks", Detail: "Copy a prompt that teaches an AI to write hooks for ugitgo",
 			Keywords: []string{"hooks", "ai", "prompt", "llm", "copy"}, Group: commandGroupApplication, Glyph: sparkIcon,
 			Resolve: appState, Run: run((*app).copyHookPrompt)},
 		{ID: "hooks/copy", Label: "Copy hooks as JSON", Detail: "Copy every hook to the clipboard, to share or keep",
@@ -57,7 +57,7 @@ func hookAndFilterCommandSpecs() []commandSpec {
 				hooksPage(a)
 				a.confirmInstallAllInGit()
 			})},
-		{ID: "hooks/git-remove", Label: "Remove Git hooks", Detail: "Take lazygitGo's hook files out of this repository's Git hooks",
+		{ID: "hooks/git-remove", Label: "Remove Git hooks", Detail: "Take ugitgo's hook files out of this repository's Git hooks",
 			Keywords: []string{"hooks", "git hooks", "uninstall", "remove", "pre-push", "commit-msg"}, Group: commandGroupApplication, Glyph: hookIcon,
 			Resolve: func(ctx commandContext) commandState {
 				state := repositoryState(ctx)

@@ -124,6 +124,12 @@ func TestReviewedFileWorkflow(t *testing.T) {
 		t.Fatalf("unreviewed filter left %v, want only c.txt", paths)
 	}
 
+	if h.app.changesFiltersOpen {
+		h.press(t, ui.KeyEscape)
+	}
+	if h.app.changesFiltersOpen {
+		t.Fatal("Escape did not close the file filters before the row menu")
+	}
 	h.rightClick(t, "c.txt")
 	h.requireMenuLabels(t, "Mark reviewed")
 	h.chooseMenuItem(t, "Mark reviewed")
@@ -137,6 +143,12 @@ func TestReviewedFileWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	if h.app.changesFiltersOpen {
+		h.press(t, ui.KeyEscape)
+	}
+	if h.app.changesFiltersOpen {
+		t.Fatal("Escape did not close the file filters before the row menu")
+	}
 	h.rightClick(t, "a.txt")
 	h.requireMenuLabels(t, "Mark unreviewed")
 	h.chooseMenuItem(t, "Mark unreviewed")
@@ -187,7 +199,7 @@ func TestReviewedRowHoverOffersUnreviewInsteadOfAnotherReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "hover unreview action", func() bool { return calls.has("review:a.txt:false") })
-	if got := reviewActionTooltip(); !strings.Contains(got, "only a status in lazygitGo") || !strings.Contains(got, "do not change Git information") {
+	if got := reviewActionTooltip(); !strings.Contains(got, "only a status in ugitgo") || !strings.Contains(got, "do not change Git information") {
 		t.Fatalf("review action does not explain its app-only scope: %q", got)
 	}
 }

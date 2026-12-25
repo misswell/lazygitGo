@@ -36,6 +36,7 @@ func TestPickerUsesASolidThemeBackground(t *testing.T) {
 func TestPickerRemoteActionsFollowThePathForm(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/work/project"})
 	a.openWorkbenchTab = func() {}
+	openClassicHomeFromMoreTools(t, tt)
 	for _, stacked := range []bool{false, true} {
 		a.pickerStacked = stacked
 		redraw()
@@ -156,23 +157,29 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 // While a repository opens, the picker is not shown as a working form: the
 // whole page becomes one loading screen, with a way back if it takes too long.
 func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
+	root := t.TempDir()
 	release := make(chan struct{})
 	a := newApp(fakeOpener{
 		release: release,
-		result:  openResult{snapshot: repository.Snapshot{Root: "/w/slow", Branch: "main"}},
+		result:  openResult{snapshot: repository.Snapshot{Root: root, Branch: "main"}},
 	})
 	a.state = stateEmpty
-	a.recentRepositories = []recentRepository{{Path: "/w/slow", LastOpened: timeNow()}}
+	a.recentRepositories = []recentRepository{{Path: root, LastOpened: timeNow()}}
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 
-	if err := tt.Click("/w/slow"); err != nil {
+	row := trf("Open %s", root)
+	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
+	tt.Frame()
+	doubleClickAt(t, tt, row)
 	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
@@ -328,6 +335,7 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 // Not now leaves the folder alone and keeps the picker on screen.
 func TestPlainFolderCanBeLeftAlone(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/w/plain", LastOpened: timeNow()})
+	openClassicHomeFromMoreTools(t, tt)
 	a.offerInitPath = "/w/plain"
 	redraw()
 	tt.Frame()
@@ -399,6 +407,7 @@ func TestClosingRepositoryReturnsToThePicker(t *testing.T) {
 	if h.app.path != "" {
 		t.Fatalf("the closed repository's path survived: %q", h.app.path)
 	}
+	openClassicHomeFromMoreTools(t, h.tester)
 	texts := strings.Join(h.texts(), " ")
 	for _, want := range []string{"Ready when you are.", nativePath("/work/project")} {
 		if !strings.Contains(texts, want) {
@@ -454,6 +463,8 @@ func TestPickerOffersNewTab(t *testing.T) {
 // island. The terminal icon is the only entry to its persistent bottom dock.
 func TestWorkspaceUtilityButtonsHaveDirectHomes(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	for _, label := range []string{"Fetch", "Pull", "Push", "Refresh", "Theme", "Settings"} {
 		if _, found := h.tester.Find(label); !found {
 			t.Errorf("the workspace lost the header action %q", label)

@@ -151,14 +151,29 @@ func TestGraphTabDrawsTheGraph(t *testing.T) {
 	if !slices.Contains(h.texts(), "Second commit") {
 		t.Fatalf("the graph lists no commits: %q", h.texts())
 	}
-	dot := false
-	for _, text := range h.texts() {
-		if strings.Contains(text, "●") {
-			dot = true
-		}
+	row, found := h.tester.AccessByRole(ui.RoleListItem, "Second commit")
+	if !found || row.Offscreen || row.Bounds.W <= 0 || row.Bounds.H <= 0 {
+		t.Fatalf("the graph has no reachable commit row for Second commit: found=%v info=%+v", found, row)
 	}
-	if !dot {
-		t.Fatalf("the graph drew no commit dots: %q", h.texts())
+	commits := h.app.visibleCommits()
+	index := slices.IndexFunc(commits, func(commit repository.Commit) bool { return commit.Hash == "c2c2c2c2" })
+	if index < 0 {
+		t.Fatalf("the graph lost Second commit: %+v", commits)
+	}
+	layout, lanes := h.app.graphLayoutFor(commits)
+	dotRow := layout.row(commits, index)
+	dotX, beyond := graphDotX(dotRow.pos, lanes, h.app.graphWindowNow(lanes))
+	if beyond {
+		t.Fatalf("Second commit's dot is outside the graph gutter: pos=%d lanes=%d x=%v", dotRow.pos, lanes, dotX)
+	}
+	colors, ok := profileLanes[h.app.settings.Theme]
+	if !ok {
+		colors = defaultGraphLanes
+	}
+	want := colors[paletteIndex(dotRow.color, len(colors))]
+	dot := ui.Rect{X: row.Bounds.X + dotX - 5, Y: row.Bounds.Y + row.Bounds.H/2 - 5, W: 10, H: 10}
+	if !areaHasColor(h.tester, dot, want) {
+		t.Fatalf("the graph painted no commit dot for Second commit in %+v", dot)
 	}
 }
 
@@ -208,12 +223,32 @@ func TestBranchCommitsBrowseWithoutCheckout(t *testing.T) {
 	}
 }
 
+// openChangesToolbarMoreActions opens the Changes toolbar's own More actions
+// button rather than the repository header's same-named button above it.
+func openChangesToolbarMoreActions(t *testing.T, h *harness) {
+	t.Helper()
+	toolbar, ok := h.tester.Find("Changes toolbar")
+	if !ok || toolbar.W <= 0 || toolbar.H <= 0 {
+		t.Fatalf("Changes has no toolbar: %q", h.texts())
+	}
+	for _, info := range h.tester.AccessAll() {
+		if info.Name != "More actions" || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			continue
+		}
+		center := ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2}
+		if center.X < toolbar.X || center.X > toolbar.X+toolbar.W || center.Y < toolbar.Y || center.Y > toolbar.Y+toolbar.H {
+			continue
+		}
+		h.tester.ClickAt(center)
+		h.tester.Frame()
+		return
+	}
+	t.Fatalf("the Changes toolbar has no More actions button: %q", h.texts())
+}
+
 func TestCommitWithDescriptionRequiresStagedFiles(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
-	if err := h.tester.Click("More actions"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
+	openChangesToolbarMoreActions(t, h)
 	h.chooseMenuItem(t, "Commit")
 	item, ok := h.tester.AccessNamed("Commit with a description")
 	if !ok || !item.Disabled {
@@ -224,10 +259,7 @@ func TestCommitWithDescriptionRequiresStagedFiles(t *testing.T) {
 
 	h.app.snapshot.Files = []repository.File{{Path: "changed.txt", Status: "M ", Staged: true, Tracked: true}}
 	h.refresh()
-	if err := h.tester.Click("More actions"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
+	openChangesToolbarMoreActions(t, h)
 	h.chooseMenuItem(t, "Commit")
 	item, ok = h.tester.AccessNamed("Commit with a description")
 	if !ok || item.Disabled {

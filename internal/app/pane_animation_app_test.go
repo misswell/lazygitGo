@@ -13,6 +13,7 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 	t.Cleanup(func() { paneCollapseDuration = 0 })
 
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
 	h.waitFor(t, "the commit's files", func() bool { return len(h.app.commitFiles) > 0 })
 	for range 2 {
 		h.refresh()
@@ -97,6 +98,7 @@ func TestTogglingAPaneRepeatedlyKeepsItsPlace(t *testing.T) {
 	t.Cleanup(func() { paneCollapseDuration = 0 })
 
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
 	h.waitFor(t, "the commit's files", func() bool { return len(h.app.commitFiles) > 0 })
 	for range 2 {
 		h.refresh()

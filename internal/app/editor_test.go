@@ -42,6 +42,8 @@ func TestEditorButtonOpensTheRepositoryWithTheChosenEditor(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	opened := stubEditor(t, nil)
 	h.app.settings.EditorCommand = editorPresets[2].Command
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 
 	if err := h.tester.Click("Open in editor"); err != nil {
 		t.Fatalf("the header has no editor button: %v", err)
@@ -73,6 +75,8 @@ func TestEditorButtonOpensTheRepositoryWithTheChosenEditor(t *testing.T) {
 func TestEditorButtonOpensBuiltInCodeByDefault(t *testing.T) {
 	h := menuTestApp(t)
 	stubCodeWorkspace(t, nil)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	opened := stubEditor(t, nil)
 	if got := h.app.settings.EditorCommand; got != builtInEditorCommand {
 		t.Fatalf("fresh editor setting = %q, want Built-in", got)
@@ -286,6 +290,7 @@ func TestRecentCardOpensItsRepositoryInBuiltInCode(t *testing.T) {
 
 func TestRecentRowEditorSitsInTheRightActionGroup(t *testing.T) {
 	_, tt, _ := recentTester(t, recentRepository{Path: "/work/project", LastOpened: timeNow()})
+	openClassicHomeFromMoreTools(t, tt)
 	editor, ok := tt.Find("Open /work/project in editor")
 	if !ok {
 		t.Fatal("the recent card has no editor shortcut")
@@ -453,6 +458,8 @@ func TestMissingEditorSaysHowToInstallIt(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.settings.EditorCommand = vsCodeEditorCommand
 	stubEditor(t, func(string, string, int) error { return errEditorMissing })
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 
 	if err := h.tester.Click("Open in editor"); err != nil {
 		t.Fatalf("the header has no editor button: %v", err)

@@ -240,26 +240,41 @@ func cockpitAttentions(input cockpitInput, summary cockpitSummary) []cockpitAtte
 	return candidates
 }
 
-// repositoryStartSection is the page a newly opened repository starts on,
-// side-effect free. The chosen start page counts only while it is shown in the
-// sidebar; otherwise an older Overview preference applies, and the Editor (the
-// page a window has before anything is chosen) is the last resort. Editor-only
-// folders always use Code.
+// repositoryStartSection is the page a newly opened repository starts on. The
+// chosen start page counts only while it is shown in the sidebar; otherwise an
+// explicit Overview preference applies, and Code is the default. In a normal
+// Git repository Code first shows the Workspace file list, so the default
+// records one pending start while the opening choice is still available
+// (professionalWorkspaceStartupAllowsBrowser decides when the editor keeps it).
+// Editor-only folders always use Code.
 func (a *app) repositoryStartSection() int {
 	if a != nil && a.startSectionOnce > 0 {
+		if a.state == stateReady {
+			a.professionalWorkspace.pending = false
+		}
 		return a.startSectionOnce - 1
 	}
 	if a == nil || !a.settingsLoaded || a.editorOnlyWorkspace() {
+		if a != nil && a.state == stateReady {
+			a.professionalWorkspace.pending = false
+		}
 		return sectionCode
 	}
 	if id := a.settings.StartSection; id != "" {
 		if section := slices.Index(workspaceSectionIDs, id); section >= 0 && a.sectionVisible(section) {
+			if a.state == stateReady {
+				a.professionalWorkspace.pending = false
+			}
 			return section
 		}
 	}
 	if a.settings.OpenRepositoriesOnOverview && a.sectionVisible(sectionOverview) {
+		if a.state == stateReady {
+			a.professionalWorkspace.pending = false
+		}
 		return sectionOverview
 	}
+	a.prepareProfessionalWorkspaceStart()
 	return sectionCode
 }
 

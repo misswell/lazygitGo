@@ -148,17 +148,18 @@ func TestCockpitSummaryAttentionMaximumThree(t *testing.T) {
 	}
 }
 
-func TestOverviewStartPreferenceMigration(t *testing.T) {
+func TestWorkspaceDefaultAndOverviewPreferenceMigration(t *testing.T) {
 	fresh := defaultSettings()
-	if !fresh.OpenRepositoriesOnOverview || !fresh.OverviewStartConfigured || fresh.SectionOrder[0] != "overview" {
-		t.Fatalf("fresh defaults did not opt into Overview: %+v", fresh)
+	if fresh.OpenRepositoriesOnOverview || !fresh.OverviewStartConfigured || fresh.SectionOrder[0] != "overview" {
+		t.Fatalf("fresh defaults should choose Workspace while keeping Overview available first: %+v", fresh)
 	}
 	legacy := normalizeSettings(appSettings{
 		Theme: defaultTheme, VisibleSections: []string{"code", "changes"}, SectionOrder: []string{"code", "changes"},
 	})
-	// Existing profiles are moved onto Overview once, as the landing page too.
-	if !legacy.OpenRepositoriesOnOverview || !legacy.OverviewStartConfigured || !legacy.OverviewPlacementMigrated {
-		t.Fatalf("legacy profile was not given Overview as its landing page: %+v", legacy)
+	// Existing profiles without an explicit Overview preference adopt the new
+	// Workspace default, while still gaining Overview in the sidebar.
+	if legacy.OpenRepositoriesOnOverview || !legacy.OverviewStartConfigured || !legacy.OverviewPlacementMigrated {
+		t.Fatalf("legacy profile without an explicit landing page was not migrated to Workspace: %+v", legacy)
 	}
 	// Existing profiles keep their own order and landing page, and get Overview
 	// shown and first once.
@@ -170,19 +171,25 @@ func TestOverviewStartPreferenceMigration(t *testing.T) {
 	a.session = fakeSession{}
 	a.settings = legacy
 	a.settingsLoaded = true
-	if !a.repositoryStartsOnOverview() {
-		t.Fatal("migrated legacy profile does not start on Overview")
+	if a.repositoryStartsOnOverview() || a.repositoryStartSection() != sectionCode {
+		t.Fatal("migrated legacy profile without an explicit choice does not start on Workspace")
 	}
-	a.settings.OpenRepositoriesOnOverview = false
-	if a.repositoryStartsOnOverview() {
-		t.Fatal("a later choice of another landing page was ignored")
+	explicitOverview := normalizeSettings(appSettings{
+		Theme: defaultTheme, OpenRepositoriesOnOverview: true,
+	})
+	if !explicitOverview.OpenRepositoriesOnOverview || !explicitOverview.OverviewStartConfigured {
+		t.Fatalf("an old explicit Overview choice was not preserved: %+v", explicitOverview)
+	}
+	a.settings = explicitOverview
+	if !a.repositoryStartsOnOverview() {
+		t.Fatal("an old explicit Overview choice did not start on Overview")
 	}
 	a.settings = fresh
-	if !a.repositoryStartsOnOverview() {
-		t.Fatal("fresh loaded profile did not select Overview")
+	if a.repositoryStartsOnOverview() || a.repositoryStartSection() != sectionCode {
+		t.Fatal("fresh loaded profile did not select Workspace")
 	}
 	a.session = nil
-	if a.repositoryStartsOnOverview() || a.sectionVisible(sectionOverview) {
+	if a.repositoryStartsOnOverview() || a.repositoryStartSection() != sectionCode || a.sectionVisible(sectionOverview) {
 		t.Fatal("editor-only workspace exposed or selected Overview")
 	}
 }
@@ -1087,13 +1094,14 @@ func TestRepositoryStartSectionFollowsTheChosenPage(t *testing.T) {
 	a.session = fakeSession{}
 	a.settingsLoaded = true
 	a.settings = defaultSettings()
-	if got := a.repositoryStartSection(); got != sectionOverview {
-		t.Fatalf("fresh settings start on %d, want Overview", got)
+	if got := a.repositoryStartSection(); got != sectionCode {
+		t.Fatalf("fresh settings start on %d, want Workspace", got)
 	}
 	a.settings.StartSection = "history"
 	if got := a.repositoryStartSection(); got != sectionHistory {
 		t.Fatalf("chosen History, start on %d", got)
 	}
+	a.settings.OpenRepositoriesOnOverview = true
 	a.settings.VisibleSections = slices.DeleteFunc(slices.Clone(a.settings.VisibleSections), func(id string) bool { return id == "history" || id == "graph" })
 	if got := a.repositoryStartSection(); got != sectionOverview {
 		t.Fatalf("a hidden start page should fall back to Overview, got %d", got)

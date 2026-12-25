@@ -35,9 +35,11 @@ func TestKeybindingsModalListsAndFiltersShortcuts(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
-	if err := tt.Click("Keyboard shortcuts"); err != nil {
+	openHomeMoreToolsMenu(t, tt)
+	if err := chooseMenuPath(tt, "Keyboard shortcuts"); err != nil {
 		t.Fatalf("the picker offers no shortcut list: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if !a.keybindingsOpen {
 		t.Fatal("the shortcut list did not open")

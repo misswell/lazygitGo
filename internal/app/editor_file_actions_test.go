@@ -42,6 +42,10 @@ func (s codeTestSession) Snapshot(ctx context.Context) (repository.Snapshot, err
 	return snapshot, err
 }
 
+func (s codeTestSession) Diff(ctx context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
+	return requireWorkingTreeDiffSession(s.Session).Diff(ctx, file, options)
+}
+
 // useRealCodeWorkspace connects the existing Editor harness to a temporary
 // working tree. File discovery is replaced only because these repositories do
 // not need Git metadata; document reads, writes and structural operations are
@@ -1021,6 +1025,7 @@ func TestCodeExplorerExpandAllDirectories(t *testing.T) {
 // itself Left and Right still pick Files or Search.
 func TestKeyboardUpReachesTheEditorSidebarButtons(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
 	useRealCodeWorkspace(t, h, map[string]string{"source/old.txt": "old\n", "a.txt": "a\n"})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()

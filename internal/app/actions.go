@@ -704,6 +704,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // resetRepositoryState clears everything a frame would read from the
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
+	a.resetProfessionalCommit()
 	a.bisectRun = bisectRunUI{}
 	a.bisectStashed = false
 	a.savedFilters = savedFilterUI{}
@@ -935,6 +936,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 
 	session := a.session
 	repositoryGeneration := a.generation
+	independent := a.professionalPendingIndependent()
 	if a.cancelDiff != nil {
 		// A newer file replaces the old read, not just its publication.
 		a.cancelDiff()
@@ -981,7 +983,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 		defer a.recoverBackground()
 		defer cancel()
 		diff, options, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
-			return requireWorkingTreeDiffSession(session).Diff(ctx, file, options)
+			return readWorkingTreeDiff(ctx, session, file, options, independent)
 		})
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()

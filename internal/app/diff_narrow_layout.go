@@ -50,6 +50,9 @@ func (a *app) fitDiffLayoutToWidth(state *editor.DiffState) {
 	if state == nil {
 		return
 	}
+	if a.workspaceTab == sectionChanges && !a.jjMode() && !a.settings.ClassicLayout && state == a.diffState {
+		return
+	}
 	want := a.diffLayout()
 	if want == editor.DiffSplit && a.narrowDiffs[a.diffPaneOf(state)] {
 		want = editor.DiffUnified
@@ -63,6 +66,9 @@ func (a *app) fitDiffLayoutToWidth(state *editor.DiffState) {
 // is laid out and resized.
 func (a *app) noteDiffWidth(state *editor.DiffState, view ui.Element) {
 	if state == nil {
+		return
+	}
+	if a.workspaceTab == sectionChanges && !a.jjMode() && !a.settings.ClassicLayout && state == a.diffState {
 		return
 	}
 	size, pane := view.Size(), a.diffPaneOf(state)

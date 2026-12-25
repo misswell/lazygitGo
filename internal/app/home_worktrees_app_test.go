@@ -140,6 +140,7 @@ func TestRecentRepositoryWorktreeIconKeepsFirstCardDropdownOpen(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 
 	if err := tt.Click("Open worktree /work/project"); err != nil {
 		t.Fatal(err)

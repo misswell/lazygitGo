@@ -135,6 +135,11 @@ func TestStashSelectedLinesFromChanges(t *testing.T) {
 	dir := stashFlowRepo(t)
 	writeStashFlowFile(t, dir, "lines.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\nELEVEN\n12\n")
 	h := stashFlowApp(t, dir, sectionChanges)
+	h.app.professionalPendingEnterIndexMode()
+	if !h.app.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
+	h.refresh()
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil && !h.app.diffLoading })
 	h.app.startLineSelection()
 	h.refresh()

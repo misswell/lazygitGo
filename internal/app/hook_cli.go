@@ -303,7 +303,7 @@ func (r *gitHookRun) answer(name string, facts []hooks.Facts, result hooks.Resul
 		return 0
 	}
 	lines := hookFindingLines(result)
-	fmt.Fprintln(r.stderr, tr("lazygitGo hooks found:"))
+	fmt.Fprintln(r.stderr, tr("ugitgo hooks found:"))
 	for _, l := range lines {
 		fmt.Fprintln(r.stderr, "  "+l)
 	}
@@ -320,7 +320,7 @@ func (r *gitHookRun) decide(worst hooks.Severity, result hooks.Result) (int, str
 		return 0, "Noted"
 	}
 	if worst == hooks.Block {
-		fmt.Fprintln(r.stderr, tr("Stopped by a hook. Fix the cause, or turn the hook off in lazygitGo."))
+		fmt.Fprintln(r.stderr, tr("Stopped by a hook. Fix the cause, or turn the hook off in ugitgo."))
 		return 1, "Blocked"
 	}
 	if os.Getenv(hookAllowEnv) == "allow-warnings" {

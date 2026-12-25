@@ -278,7 +278,7 @@ func (a *app) removeRemoteLanguageServer(profile languageServerProfile) {
 	a.askConfirm(confirmRequest{
 		title:        "Remove managed language server",
 		message:      profile.Name,
-		detail:       tr("This deletes the copy lazygitGo downloaded to the remote host."),
+		detail:       tr("This deletes the copy ugitgo downloaded to the remote host."),
 		confirmLabel: "Continue",
 		run: func() {
 			if a.lsp.remote != host || !host.owns(profile.ID) || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
@@ -301,7 +301,7 @@ func (a *app) removeRemoteLanguageServer(profile languageServerProfile) {
 					if err != nil {
 						a.notify("error", trf("Could not remove %s", profile.Name), safeError(err))
 					} else {
-						a.notifyTranslated("success", trf("%s removed", profile.Name), "lazygitGo's managed copy was removed.")
+						a.notifyTranslated("success", trf("%s removed", profile.Name), "ugitgo's managed copy was removed.")
 					}
 					if a.lsp.remote == host {
 						a.lookAtRemoteLanguageHost(host, true)

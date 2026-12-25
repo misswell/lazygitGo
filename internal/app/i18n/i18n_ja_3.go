@@ -329,7 +329,7 @@ var japanesePart123 = map[string]string{
 	"Undo %s?": "%s を元に戻しますか？",
 	"Ctrl+Z":   "Ctrl+Z",
 	"Undo %s":  "%s を元に戻す",
-	"lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "lazygitGo は、HEAD、ブランチ、作業ツリーが操作時と一致しているかを先に確認します。その後に作業が行われている場合は、何も上書きせずに「元に戻す」を中止します。",
+	"ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "ugitgo は、HEAD、ブランチ、作業ツリーが操作時と一致しているかを先に確認します。その後に作業が行われている場合は、何も上書きせずに「元に戻す」を中止します。",
 	"Undid %s":         "%s を元に戻しました",
 	"Undone":           "元に戻しました",
 	"Recoverable":      "復元可能",

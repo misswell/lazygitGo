@@ -141,7 +141,7 @@ func (a *app) installLanguageServer(id string) {
 	}
 	dataDir := a.dataDir()
 	if dataDir == "" {
-		a.notifyTranslated("error", trf("Could not install %s", profile.Name), "lazygitGo's user data directory is unavailable.")
+		a.notifyTranslated("error", trf("Could not install %s", profile.Name), "ugitgo's user data directory is unavailable.")
 		return
 	}
 	if a.lsp.installing == nil {
@@ -149,7 +149,7 @@ func (a *app) installLanguageServer(id string) {
 	}
 	a.lsp.installing[id] = true
 	connection := a.stopLanguageServerForLifecycle(id)
-	a.notifyTranslated("info", trf("Installing %s", profile.Name), "Downloading to lazygitGo's managed tools directory…")
+	a.notifyTranslated("info", trf("Installing %s", profile.Name), "Downloading to ugitgo's managed tools directory…")
 	go func() {
 		defer a.recoverBackground()
 		waitForLanguageServerClose(connection)

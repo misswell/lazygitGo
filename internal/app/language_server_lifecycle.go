@@ -264,7 +264,7 @@ func (a *app) removeManagedLanguageServer(id string) {
 	a.askConfirm(confirmRequest{
 		title:        "Remove managed language server",
 		message:      profile.Name,
-		detail:       tr("This deletes lazygitGo's managed copy and disables the language server."),
+		detail:       tr("This deletes ugitgo's managed copy and disables the language server."),
 		confirmLabel: "Continue",
 		run:          func() { a.beginManagedLanguageServerRemoval(id, root) },
 	})
@@ -282,7 +282,7 @@ func (a *app) beginManagedLanguageServerRemoval(id, root string) {
 	}
 	a.lsp.uninstalling[id] = true
 	connection := a.stopLanguageServerForLifecycle(id)
-	a.notifyTranslated("info", trf("Removing %s", profile.Name), "Removing lazygitGo's managed language-server copy…")
+	a.notifyTranslated("info", trf("Removing %s", profile.Name), "Removing ugitgo's managed language-server copy…")
 	dataDir := a.dataDir()
 	go func() {
 		defer a.recoverBackground()
@@ -319,7 +319,7 @@ func (a *app) beginManagedLanguageServerRemoval(id, root string) {
 			a.settings.LanguageServers[id] = current
 			a.saveSettings()
 			a.loadGoLanguageServerDraft()
-			a.notifyTranslated("success", trf("%s removed", profile.Name), "lazygitGo's managed copy was removed.")
+			a.notifyTranslated("success", trf("%s removed", profile.Name), "ugitgo's managed copy was removed.")
 			a.syncGoLanguageServer()
 		})
 	}()

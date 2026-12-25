@@ -28,6 +28,8 @@ func stashTestApp(t *testing.T) (*harness, *callRecorder) {
 	a.path = "/work/project"
 	openFixture(t, h.tester)
 	h.settle(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	return h, calls
 }
 

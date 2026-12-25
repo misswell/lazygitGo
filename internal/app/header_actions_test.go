@@ -33,6 +33,8 @@ func TestHeaderActionsShownKeepsTheLowestRanks(t *testing.T) {
 func TestANarrowListKeepsItsButtonsInTheMoreMenu(t *testing.T) {
 	h := menuTestApp(t)
 	a := h.app
+	useClassicRegressionLayout(t, a)
+	h.refresh()
 	a.workspaceTab = sectionTags
 	shots := os.Getenv("LAZYGITGO_SHOTS")
 	layout := func(width float32, shot string) {

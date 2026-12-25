@@ -27,6 +27,7 @@ func TestHomePageArrowKeys(t *testing.T) {
 		}
 	}
 	frames()
+	openClassicHomeFromMoreTools(t, tt)
 	focused := func() string {
 		name := ""
 		for _, info := range tt.AccessAll() {

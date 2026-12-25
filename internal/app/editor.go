@@ -360,6 +360,7 @@ func (a *app) openBuiltInEditor(path string, line int) {
 		a.setSectionVisible(sectionCode, true)
 		a.saveSettings()
 	}
+	a.leaveProfessionalWorkspaceForEditor()
 	a.setWorkspaceTab(sectionCode)
 	if relative == "" {
 		return

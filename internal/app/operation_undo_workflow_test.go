@@ -56,6 +56,11 @@ func TestRealAppUndoCommitThroughSafetyJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newFileRecoveryApp(t, dir, session)
+	h.app.professionalPendingEnterIndexMode()
+	if !h.app.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter Git index mode")
+	}
+	h.refresh()
 	h.app.pathUserData = t.TempDir()
 	previousJournal := repository.SafetyJournalEnabled()
 	t.Cleanup(func() { repository.SetSafetyJournalEnabled(previousJournal) })
@@ -268,13 +273,31 @@ func TestRealAppEmptyChangesHintsCtrlZAfterAbortAndExpires(t *testing.T) {
 	if err := h.tester.Click("Abort"); err != nil {
 		t.Fatalf("confirm Abort: %v; texts=%q", err, h.texts())
 	}
-	h.waitFor(t, "the Abort hint", func() bool {
-		if h.app.actionBusy || h.app.snapshot.OperationState != nil || len(h.app.snapshot.Files) != 0 {
-			return false
-		}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		h.updates.flushPending()
 		h.refresh()
-		return slices.Contains(h.texts(), "Undo Abort merge") && slices.Contains(h.texts(), "Ctrl+Z")
-	})
+		record, undoable := h.app.latestUndoableRecord()
+		if !h.app.actionBusy && h.app.snapshot.OperationState == nil && len(h.app.snapshot.Files) == 0 &&
+			undoable && record.Summary == "Abort merge" && record.FinishedAt != 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the published Abort recovery")
+		}
+		select {
+		case <-h.updates.done:
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	h.app.professionalPendingEnterIndexMode()
+	if !h.app.professionalPendingIndexMode() {
+		t.Fatal("the empty Changes page did not enter Git index mode")
+	}
+	h.refresh()
+	if !slices.Contains(h.texts(), "Undo Abort merge") || !slices.Contains(h.texts(), "Ctrl+Z") {
+		t.Fatalf("the empty Changes page did not offer the Abort hint: %q", h.texts())
+	}
 
 	h.tester.Key(ui.Ctrl, ui.KeyZ)
 	h.waitFor(t, "Ctrl+Z confirmation from the empty list", func() bool { return h.app.confirm != nil })

@@ -551,13 +551,17 @@ func TestCompareListPaneCollapsesAndRestoresWithoutLosingTheDiff(t *testing.T) {
 	width := h.app.compare.listWidth
 	diff := h.app.compare.diffState
 	selected := h.app.compare.selected
+	searchField := func() bool {
+		_, found := h.tester.AccessByRole(ui.RoleTextField, "Search files")
+		return found
+	}
 
 	if err := h.tester.Click("Collapse list pane"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
 	if !h.app.workspacePaneCollapsed[sectionCompare] || !h.tester.HasText("Expand list pane") ||
-		h.hasNamed("Search files") {
+		searchField() {
 		t.Fatalf("the comparison list did not collapse cleanly: %q", h.texts())
 	}
 	if h.app.compare.diffState != diff || h.app.compare.selected != selected {
@@ -567,7 +571,7 @@ func TestCompareListPaneCollapsesAndRestoresWithoutLosingTheDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.workspacePaneCollapsed[sectionCompare] || !h.hasNamed("Search files") ||
+	if h.app.workspacePaneCollapsed[sectionCompare] || !searchField() ||
 		h.app.compare.listWidth != width || h.app.compare.diffState != diff {
 		t.Fatal("restoring the comparison list did not preserve its width and diff")
 	}
@@ -644,8 +648,11 @@ func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 	h, _ := compareTestApp(t)
 	labels := []string{
 		"Toggle whitespace-only diff changes", "Show whole file", "Toggle diff layout",
-		"Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Maximize panel",
 	}
+	if h.app.diffSplit {
+		labels = append(labels, "Toggle diff connectors")
+	}
+	labels = append(labels, "Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Maximize panel")
 	var previous ui.Rect
 	for index, label := range labels {
 		access, found := h.tester.AccessByRole(ui.RoleButton, label)

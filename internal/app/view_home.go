@@ -36,6 +36,8 @@ type homeLayout struct {
 }
 
 func (a *app) welcomeView(topInset float32) {
+	home := newProfessionalHomeState()
+	home.classicHome = ui.NewSignal(a.settings.ClassicLayout)
 	ui.DynamicOn(live(func() int {
 		switch a.state {
 		case stateCloning:
@@ -51,7 +53,13 @@ func (a *app) welcomeView(topInset float32) {
 		case 2:
 			a.loadingView()
 		default:
-			a.pickerPage(topInset)
+			ui.DynamicOn(live(home.classicHome.Get), func(classic bool) {
+				if classic {
+					a.pickerPage(topInset, home)
+					return
+				}
+				a.professionalPickerPage(home, topInset)
+			})
 		}
 	})
 }
@@ -74,20 +82,21 @@ func (a *app) syncRecent() {
 	}
 }
 
-func (a *app) pickerPage(topInset float32) {
+func (a *app) pickerPage(topInset float32, home *professionalHomeState) {
 	window := ui.Current()
 	a.syncRecent()
+	a.syncProfessionalRecent(home)
 	addWindowKeys(pageKeysRank, func(_ shortcutDefinition, run func()) { run() }, func(bind keyBinder) {
 		if a.state == stateCloning || a.state == stateLoading || !a.hasRecentHistory() ||
 			a.shellOverlayOpen != nil && a.shellOverlayOpen() {
 			return
 		}
-		a.syncRecent()
-		if len(a.visibleRecent) == 0 {
+		a.syncProfessionalRecent(home)
+		if len(a.professionalRecentOrder(home)) == 0 {
 			return
 		}
-		bind(0, ui.KeyUp, shortcutDefinition{}, func() { a.moveRecentSelection(-1) })
-		bind(0, ui.KeyDown, shortcutDefinition{}, func() { a.moveRecentSelection(1) })
+		bind(0, ui.KeyUp, shortcutDefinition{}, func() { a.moveRecentSelection(home, -1) })
+		bind(0, ui.KeyDown, shortcutDefinition{}, func() { a.moveRecentSelection(home, 1) })
 	})
 
 	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background))
@@ -116,47 +125,49 @@ func (a *app) pickerPage(topInset float32) {
 					case !l.hasHistory:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), viewport, s.Padding(24, 20),
 							s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							a.pickerLauncher(false, true, topInset)
+							a.pickerLauncher(home, false, true, topInset)
 						})
 					case l.split:
 						ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Align(s.Stretch), s.Padding(48, 20, 28), s.Gap(40)).Children(func() {
-							a.pickerLauncher(true, false, topInset)
-							a.recentSectionView(true, l.showTime)
+							a.pickerLauncher(home, true, false, topInset)
+							a.recentSectionView(home, true, l.showTime)
 						})
 					default:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Padding(26, 30, 24), s.Gap(28)).Children(func() {
-							a.pickerLauncher(false, false, topInset)
-							a.recentSectionView(false, l.showTime)
+							a.pickerLauncher(home, false, false, topInset)
+							a.recentSectionView(home, false, l.showTime)
 						})
 					}
 				})
 				ui.Divider()
-				a.pickerFooterView()
+				a.pickerFooterView(home)
 			})
 		})
 	})
 }
 
-func (a *app) moveRecentSelection(delta int) { a.moveRecentSelectionFrom(delta, false) }
+func (a *app) moveRecentSelection(home *professionalHomeState, delta int) {
+	a.moveRecentSelectionFrom(home, delta, false)
+}
 
 // moveRecentSelectionFrom chooses another repository. With fromRow, Up from the
 // first one leaves the list for the filter and the sort buttons above it; from a
 // field the keys only walk the list.
-func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
-	a.syncRecent()
-	if len(a.visibleRecent) == 0 {
+func (a *app) moveRecentSelectionFrom(home *professionalHomeState, delta int, fromRow bool) {
+	order := a.professionalRecentOrder(home)
+	if len(order) == 0 {
 		return
 	}
-	current := slices.Index(a.visibleRecent, a.selectedRecent)
+	current := slices.Index(order, a.selectedRecent)
 	if fromRow && current <= 0 && delta < 0 && a.homeRowStop.Valid() {
 		// Up from the first repository goes on to the filter and the sort buttons.
 		a.moveFromStop(a.homeRowStop, 0, -1)
 		return
 	}
-	next := min(max(current+delta, 0), len(a.visibleRecent)-1)
-	a.selectedRecent = a.visibleRecent[next]
+	next := min(max(current+delta, 0), len(order)-1)
+	a.selectedRecent = order[next]
 	a.revealRecent = true
 }
 
@@ -286,7 +297,7 @@ func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, s
 	button.OnClick(a.on(func() { a.pickerStacked = stacked }))
 }
 
-func (a *app) pickerFooterView() {
+func (a *app) pickerFooterView(home *professionalHomeState) {
 	quiet := s.Of(s.Height(26), s.Align(s.Center), s.TextColor(s.Palette.TextMuted),
 		homeButtonHover(s.Palette.SurfaceHover))
 	withBackdrop(ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
@@ -306,6 +317,19 @@ func (a *app) pickerFooterView() {
 				ui.Icon(inboxIcon).Style(s.FontSize(13))
 				ui.Text(tr("Pull request inbox")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(a.openRequestInbox))
+			navButtonBase().Key("professional-home-switch").Label(tr("Professional home")).
+				Tooltip(tr("Switch to the professional home page")).
+				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
+				ui.Icon(homeIcon).Style(s.FontSize(13))
+				ui.Text(tr("Professional home")).Style(s.FontSize(11), s.SingleLine(true))
+			}).OnClick(handler(func() {
+				a.settings.ClassicLayout = false
+				a.changed()
+				if home != nil && home.classicHome != nil {
+					home.classicHome.Set(false)
+					redraw()
+				}
+			}))
 		})
 		navButtonBase().Label(tr("Keyboard shortcuts")).Style(quiet, s.Padding(0, 6), s.Gap(7)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(12))
@@ -313,7 +337,7 @@ func (a *app) pickerFooterView() {
 			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
 		}).OnClick(handler(a.openKeybindings))
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End)).Children(func() {
-			hint := ui.Text("lazygitgo <path>").Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+			hint := ui.Text("ugitgo <path>").Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 			a.terminalLaunchTooltip(hint)
 		})
 	})
@@ -401,10 +425,10 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 
 // terminalExamples are the command lines the terminal card shows.
 func terminalExamples() []string {
-	examples := []string{"lazygitgo .", "lazygitgo ~/work/project", "lazygitgo ssh://user@host/path",
-		"lazygitgo docker://container/path", "lazygitgo podman://container/path"}
+	examples := []string{"ugitgo .", "ugitgo ~/work/project", "ugitgo ssh://user@host/path",
+		"ugitgo docker://container/path", "ugitgo podman://container/path"}
 	if runtime.GOOS == "windows" {
-		examples = append(examples, "lazygitgo wsl://Ubuntu/home/me/project")
+		examples = append(examples, "ugitgo wsl://Ubuntu/home/me/project")
 	}
 	return examples
 }
@@ -481,7 +505,7 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	}))
 }
 
-func (a *app) pickerLauncher(split, empty bool, topInset float32) {
+func (a *app) pickerLauncher(home *professionalHomeState, split, empty bool, topInset float32) {
 	// The launcher and the recent list are read one after the other by the
 	// keys, however their lines meet side by side.
 	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
@@ -539,7 +563,11 @@ func (a *app) pickerLauncher(split, empty bool, topInset float32) {
 		})
 		// Across the page the field would run far past any path.
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(pickerPathMaxWidth), s.AlignSelf(s.Center), s.Gap(22)).Children(func() {
-			a.pickerPathView()
+			a.pickerPathView(home)
+			a.professionalEntryBar(home)
+			ui.Show(live(func() bool { return home.newOpen.Get() }), func() {
+				a.professionalNewRepositoryPanel(home)
+			})
 			ui.DynamicOn(live(func() int {
 				switch {
 				case a.state == stateError:
@@ -565,7 +593,7 @@ func (a *app) pickerLauncher(split, empty bool, topInset float32) {
 	})
 }
 
-func (a *app) pickerPathView() {
+func (a *app) pickerPathView(home *professionalHomeState) {
 	placeholder := tr("Folder, ssh:// or docker://, then Enter")
 	if runtime.GOOS == "windows" {
 		placeholder = tr("Folder, ssh://, docker:// or wsl://, then Enter")
@@ -585,14 +613,14 @@ func (a *app) pickerPathView() {
 		input.OnSubmit(handler(a.openFromPicker))
 		input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
 		a.pickerPathFocus = recordedInput(input.Element)
-		a.pickerBrowseButton()
+		a.pickerBrowseButton(home)
 	})
 }
 
 // pickerBrowseButton is the end of the path field: it picks the folder the
 // field would otherwise have typed into it. Its icon leaves the room to the path.
-func (a *app) pickerBrowseButton() {
-	navButtonBase().Key("workspace-browse").Label(tr("Browse folder")).
+func (a *app) pickerBrowseButton(home *professionalHomeState) {
+	button := navButtonBase().Key("workspace-browse").Label(tr("Browse folder")).
 		Tooltip(tr("Choose a folder — it opens once you pick it")).
 		Style(themed(func(t *ui.Theme) s.Attr {
 			fill, hover := float32(0.12), float32(0.22)
@@ -605,6 +633,20 @@ func (a *app) pickerBrowseButton() {
 		Children(func() {
 			ui.Icon(folderOpenIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
 		}).OnClick(handler(a.browse))
+	// The launcher's rows put the primary actions below and the recent list
+	// beside it, ahead of the list header's own buttons.
+	a.onKeyShortcut(button, 0, ui.KeyRight, shortcut("home/browse-recent", "Right", tr("Move to the recent repositories")), nil, func() {
+		if a.homeRowStop.Valid() && a.focusStop(a.homeRowStop) {
+			return
+		}
+		a.moveFromStop(button, 1, 0)
+	})
+	a.onKeyShortcut(button, 0, ui.KeyDown, shortcut("home/browse-actions", "Down", tr("Move down to the primary actions")), nil, func() {
+		if home != nil && home.cloneButton.Valid() && a.focusStop(home.cloneButton) {
+			return
+		}
+		a.moveFromStop(button, 0, 1)
+	})
 }
 
 func (a *app) pickerActionsView(split bool) {
@@ -620,7 +662,6 @@ func (a *app) pickerActionsView(split bool) {
 		ui.Show(live(func() bool { return a.openWorkbenchTab != nil }), func() {
 			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() })
 		})
-		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("SSH or Docker", "Connect to a remote workspace", remotesIcon, split, a.openRemotePicker)
 	})
 }
@@ -658,9 +699,19 @@ func (a *app) recentIndex(key recentHistoryKey) int {
 	})
 }
 
-func (a *app) recentSectionView(split, showTime bool) {
+func (a *app) recentSectionView(home *professionalHomeState, split, showTime bool) {
 	services := currentServices()
-	title, searchLabel, noMatches := "Recent repositories", "Search recent folders", "No folders match your search"
+	title := func() string {
+		switch home.recentView.Get() {
+		case professionalRecentFavorites:
+			return tr("Favorite repositories")
+		case professionalRecentGroups:
+			return tr("Repository groups")
+		default:
+			return tr("Recent repositories")
+		}
+	}
+	searchLabel, noMatches := "Search recent folders", "No folders match your search"
 	columnLabel, singular, plural := "Folder", "%d folder", "%d folders"
 	actionWidth := float32(84)
 	rowHeight := recentRowHeight
@@ -673,9 +724,10 @@ func (a *app) recentSectionView(split, showTime bool) {
 		section.Style(s.Width(s.Fill))
 	}
 	section.Style(s.Gap(gap)).Children(func() {
+		a.professionalRecentNav(home)
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1)).Children(func() {
-				ui.Text(tr(title)).Style(s.FontSize(20), s.FontWeight(s.Bold))
+				ui.Text(live(title)).Style(s.FontSize(20), s.FontWeight(s.Bold))
 				pillBadge(live(func() string {
 					return strconv.Itoa(len(filterRecentMode(a.recentRepositories, "", nil)))
 				}))
@@ -684,7 +736,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 			filter.Label(tr(searchLabel))
 			filter.Placeholder(tr("Filter by name or path"))
 			filter.OnSubmit(handler(func() {
-				a.syncRecent()
+				a.syncProfessionalRecent(home)
 				if a.selectedRecent >= 0 {
 					a.openRecent(a.recentRepositories[a.selectedRecent].Path)
 				}
@@ -748,15 +800,28 @@ func (a *app) recentSectionView(split, showTime bool) {
 			a.recentPickBar()
 			ui.Divider()
 			minRowsHeight := 2*rowHeight + recentRowGap + 2*recentListPadding
-			ui.Show(live(func() bool { a.syncRecent(); return len(a.visibleRecent) == 0 }), func() {
+			ui.Show(live(func() bool {
+				a.syncProfessionalRecent(home)
+				return len(a.professionalRecentOrder(home)) == 0
+			}), func() {
 				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop),
 					s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Padding(26)).Children(func() {
 					ui.Icon(searchIcon).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
-					ui.Text(tr(noMatches)).Style(s.FontWeight(s.Bold))
-					ui.Text(tr("Try a different name or path.")).Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(live(func() string {
+						if home.recentView.Get() == professionalRecentFavorites && !a.professionalRecentHasFavorites() {
+							return tr("No favorite repositories yet")
+						}
+						return tr(noMatches)
+					})).Style(s.FontWeight(s.Bold))
+					ui.Text(live(func() string {
+						if home.recentView.Get() == professionalRecentFavorites && !a.professionalRecentHasFavorites() {
+							return tr("Pin a repository from its More actions menu to keep it here.")
+						}
+						return tr("Try a different name or path.")
+					})).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			}, func() {
-				list := ui.ScrollView().Label(tr(title)).KeepScrollbars(true).
+				list := ui.ScrollView().Label(tr("Recent repositories")).KeepScrollbars(true).
 					Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop))
 				// The chosen row is the list's one stop; for the arrows it
 				// stands for the whole list (recentRowView).
@@ -767,16 +832,20 @@ func (a *app) recentSectionView(split, showTime bool) {
 							left, right := recentSidePadding(t)
 							return s.Padding(recentListPadding, right, recentListPadding, left)
 						})).Children(func() {
-						ui.For(live(func() []recentHistoryKey {
-							a.syncRecent()
-							keys := make([]recentHistoryKey, 0, len(a.visibleRecent))
-							for _, i := range a.visibleRecent {
-								r := a.recentRepositories[i]
-								keys = append(keys, recentKey(r.Path, r.EditorOnly))
+						ui.For(live(func() []professionalRecentItem {
+							a.syncProfessionalRecent(home)
+							return a.professionalRecentItems(home)
+						}), func(item professionalRecentItem) professionalRecentItem { return item }, func(item professionalRecentItem) {
+							if item.kind == professionalRecentHeader {
+								ui.Row().Style(s.Width(s.Fill), s.Height(28), s.NoShrink(true), s.Align(s.Center),
+									s.Padding(0, 8), s.Gap(8)).Children(func() {
+									ui.Text(tr(item.header)).Style(s.FontSize(12), s.FontWeight(s.Bold),
+										s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+									pillBadge(strconv.Itoa(item.count))
+								})
+								return
 							}
-							return keys
-						}), func(key recentHistoryKey) recentHistoryKey { return key }, func(key recentHistoryKey) {
-							a.recentRowView(key, list, rowHeight, showTime, services)
+							a.recentRowView(home, item.key, list, rowHeight, showTime, services)
 						})
 					})
 				})
@@ -785,8 +854,8 @@ func (a *app) recentSectionView(split, showTime bool) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(recentFooterHeight), s.NoShrink(true), s.Padding(0, 16),
 				s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(live(func() string {
-					a.syncRecent()
-					count := len(a.visibleRecent)
+					a.syncProfessionalRecent(home)
+					count := len(a.professionalRecentOrder(home))
 					countLabel := plural
 					if count == 1 {
 						countLabel = singular
@@ -798,7 +867,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 	})
 }
 
-func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float32, showTime bool, services uiServices) {
+func (a *app) recentRowView(home *professionalHomeState, key recentHistoryKey, list ui.Element, height float32, showTime bool, services uiServices) {
 	window := ui.Current()
 	repository := func() recentRepository {
 		if i := a.recentIndex(key); i >= 0 {
@@ -807,7 +876,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		return recentRepository{Path: key.path, EditorOnly: key.editorOnly}
 	}
 	selected := func() bool {
-		a.syncRecent()
+		a.syncProfessionalRecent(home)
 		return a.selectedRecent >= 0 && a.selectedRecent == a.recentIndex(key)
 	}
 	row := ui.Row().Focusable().Role(ui.RoleButton).Label(trf("Open %s", key.path)).FocusRing(true).
@@ -840,13 +909,18 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 	var first ui.Element
 	own := func() bool { return selected() && row.Focused() }
 	a.onKeyShortcut(row, 0, ui.KeyUp, shortcut("home/recent-up", "Up", tr("Choose the repository above")), own,
-		func() { a.moveRecentSelectionFrom(-1, true) })
+		func() { a.moveRecentSelectionFrom(home, -1, true) })
 	a.onKeyShortcut(row, 0, ui.KeyDown, shortcut("home/recent-down", "Down", tr("Choose the repository below")), own,
-		func() { a.moveRecentSelection(1) })
+		func() { a.moveRecentSelection(home, 1) })
 	a.onKeyShortcut(row, 0, ui.KeyRight, shortcut("home/recent-actions", "Right", tr("Move to the repository's actions")), own,
 		func() { a.focusStop(first) })
 	a.onKeyShortcut(row, 0, ui.KeyLeft, shortcut("home/recent-left", "Left", tr("Move to the left side of the page")), own,
 		func() { a.moveFromStop(row, -1, 0) })
+	a.onKeyShortcut(row, 0, ui.KeyEnter, shortcut("home/recent-open", "Enter", tr("Open")), own, func() {
+		if !a.recentMulti {
+			a.openRecent(key.path)
+		}
+	})
 	ui.Watch(live(selected), func(chosen, _ bool) {
 		if chosen {
 			a.homeRowStop = row
@@ -862,17 +936,27 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 			row.Focus()
 		}
 	})
-	row.OnClick(handler(func() {
+	selectRow := func() {
 		if i := a.recentIndex(key); i >= 0 {
 			a.selectedRecent = i
+			a.homeRowStop = row
+			a.revealRecent = false
 		}
+	}
+	row.OnClick(handler(func() {
+		selectRow()
 		// Choosing folders to remove, a click checks the row instead of opening it.
 		if a.recentMulti {
 			a.toggleRecentPicked(key)
+		}
+	}))
+	row.OnPointer(safeEvent(onDoubleClick(func() {
+		if a.recentMulti {
 			return
 		}
+		selectRow()
 		a.openRecent(key.path)
-	}))
+	})))
 	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repository(), services) }))
 	row.Children(func() {
 		ui.Box().Style(s.Width(3), restyled(func(t *ui.Theme) s.Attr {
@@ -908,7 +992,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 					ui.Text(live(func() string { return relTime(repo.LastOpened) })).Style(s.Width(recentTimeWidth),
 						s.NoShrink(true), s.SingleLine(true), smallText(1), s.TextColor(s.Palette.TextMuted))
 				}
-				first = a.recentRowActions(repo, row, selected, services)
+				first = a.recentRowActions(home, repo, row, selected, services)
 			})
 		})
 	})
@@ -983,7 +1067,7 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 }
 
 // recentRowActions are a row's buttons, and returns the first of them.
-func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected func() bool, services uiServices) ui.Element {
+func (a *app) recentRowActions(home *professionalHomeState, repo recentRepository, row ui.Element, selected func() bool, services uiServices) ui.Element {
 	window := ui.Current()
 	var first ui.Element
 	action := func(label, tooltip string, icon *ui.SVG, grey ...func() bool) ui.Element {
@@ -1003,7 +1087,7 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 		skipStop(button, func() bool { return !selected() })
 		stopVertical(button, func(dir float32) {
 			a.revealRecent = true
-			a.moveRecentSelectionFrom(int(dir), true)
+			a.moveRecentSelectionFrom(home, int(dir), true)
 		})
 		if !first.Valid() {
 			first = button

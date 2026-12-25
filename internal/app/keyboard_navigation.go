@@ -29,6 +29,12 @@ func (a *app) keyboardPaneRing(id string, e ui.Element, ring bool) ui.Element {
 
 func (a *app) addPane(entry *paneEntry, e ui.Element, ring bool) ui.Element {
 	id := entry.id
+	// The professional shell's repository header and status strip are built
+	// from plain toolkit buttons. Make each strip one native focus group so
+	// its real controls remain reachable without registering private copies.
+	if a.professionalKeyboardFramePane(id) {
+		e.TabStop(false).FocusGroup(ui.Horizontal)
+	}
 	handle := &e
 	entry.el = handle
 	a.paneEntries = append(a.paneEntries, entry)
@@ -105,7 +111,7 @@ func (a *app) focusPendingPane(settled bool) {
 		a.keyboardFocus = ""
 		return
 	}
-	if !settled || a.keyboardPanesLoading() {
+	if !settled || a.keyboardPanesLoading() || a.keyboardPaneAwaitingMount(target) {
 		return
 	}
 	a.keyboardFocus = ""
@@ -288,6 +294,50 @@ func keyboardTreePane(id string) bool {
 // simply not have been drawn yet because its data is still loading.
 func (a *app) keyboardPanesLoading() bool {
 	return a.commitFilesLoading || a.branchCommitsLoading || a.branchCommitFilesLoading || a.stashFilesLoading || a.fileHistoryLoading || a.commitDiffLoading || a.branchCommitDiffLoading || a.stashDiffLoading || a.diffLoading || a.compare.filesLoading || a.compare.diffLoading
+}
+
+// keyboardPaneReloading reports whether a pane is being drawn again after an
+// action replaced the state it was showing.
+func (a *app) keyboardPaneReloading(id string) bool {
+	switch id {
+	case "diff":
+		return a.diffLoading
+	case "history-diff":
+		return a.commitDiffLoading
+	case "branch-diff":
+		return a.branchCommitDiffLoading
+	case "stash-diff":
+		return a.stashDiffLoading
+	case "file-history-diff":
+		return a.fileHistoryDiffLoading
+	case "comparison-diff":
+		return a.compare.diffLoading
+	}
+	return false
+}
+
+// keyboardPaneAwaitingMount reports whether a pane's new state is already
+// available but its deferred viewer mount has not reached the element tree
+// yet. Giving up during that one frame sends focus to the page's first pane.
+func (a *app) keyboardPaneAwaitingMount(id string) bool {
+	if a.keyboardLastPane != id {
+		return false
+	}
+	switch id {
+	case "diff":
+		return a.diffState != nil
+	case "history-diff":
+		return a.commitDiffState != nil
+	case "branch-diff":
+		return a.branchCommitDiffState != nil
+	case "stash-diff":
+		return a.stashDiffState != nil
+	case "file-history-diff":
+		return a.fileHistoryDiffState != nil
+	case "comparison-diff":
+		return a.compare.diffState != nil
+	}
+	return false
 }
 
 func (a *app) keyboardPaneVisible(id string) bool {
@@ -624,19 +674,29 @@ func (a *app) afterKeyboardFrame() {
 	}
 	a.keyboardCurrentGroup = a.keyboardActionGroup()
 	current := a.focusedKeyboardPane()
+	lastPane := a.keyboardLastPane
+	lostElement := a.keyboardLastPaneElement != (ui.Element{}) && !a.keyboardLastPaneElement.Valid()
+	recoverDiff := current == "" && a.keyboardFocus == "" && !a.clickPending && !a.focusButtonHad && !a.textFocused() &&
+		strings.HasSuffix(lastPane, "diff") &&
+		(a.keyboardPaneReloading(lastPane) || a.keyboardPaneAwaitingMount(lastPane) || lostElement)
 	switch {
 	case current != "":
 		a.keyboardLastPane = current
 		if handle := a.keyboardHandles[current]; handle != nil {
 			a.keyboardLastPaneElement = *handle
 		}
-	case a.keyboardFocus == "" && a.keyboardLastPaneElement != (ui.Element{}) && !a.keyboardLastPaneElement.Valid():
-		// The focused pane was made anew, as a diff is once an action reads
-		// it again: the new one takes the focus when it is there.
+	case lostElement:
 		a.keyboardLastPaneElement = ui.Element{}
-		if !a.focusButtonHad && !a.clickPending && !a.textFocused() && strings.HasSuffix(a.keyboardLastPane, "diff") {
-			a.keyboardFocus = a.keyboardLastPane
+		if recoverDiff {
+			a.keyboardFocus = lastPane
 		}
+	case recoverDiff:
+		// The focused pane was made anew, as a diff is once an action reads
+		// it again: the new one takes the focus when it is there. A loading
+		// frame may already have dropped the old handle, so recover from the
+		// pane name too instead of waiting for another invalid element.
+		a.keyboardLastPaneElement = ui.Element{}
+		a.keyboardFocus = lastPane
 	}
 	if !paneModal && (!a.keyboardSectionKnown || a.keyboardSection != a.workspaceTab) {
 		a.keyboardSectionKnown = true

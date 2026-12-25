@@ -22,11 +22,13 @@ const (
 	// window stays a place to work rather than a wall of tabs.
 	maxRepositoryTabs = 10
 
-	titleBarHeight float32 = 40
-	tabPillHeight  float32 = 26
-	tabStripGap    float32 = 4
-	tabMinWidth    float32 = 36
-	tabMaxWidth    float32 = 208
+	// titleBarHeight and tabPillHeight follow the UGit frame: a 45px strip
+	// whose tabs start 9px down and meet the page they show.
+	titleBarHeight float32 = 45
+	tabPillHeight  float32 = 36
+	tabStripGap    float32 = 0
+	tabMinWidth    float32 = 120
+	tabMaxWidth    float32 = 220
 	// tabNarrowWidth is where a pill gives up its title so its close control
 	// still fits: ten repositories and a picker at the window's smallest
 	// width leave about that much room each.
@@ -40,7 +42,8 @@ const (
 	windowControlsRoom float32 = 4*windowControlSize + 3*2 + 10
 	// titleBarReserved is the room the bar's fixed parts take: its padding,
 	// the + and update buttons, the window controls, and their gaps.
-	titleBarReserved float32 = 252
+	// The folder entry, +, updater, all-tabs menu, their gaps and the padding.
+	titleBarReserved float32 = 288
 )
 
 // windowCornerRadius rounds the app's surface inside its transparent window.
@@ -101,19 +104,19 @@ func (t *tab) repository() bool {
 // bookkeeping (one per window, replaced by the repository it opens) must not
 // apply to it.
 func (t *tab) isOverview() bool {
-	return t != nil && t.app != nil && t.app.overview != nil && !t.isWorkbench()
+	return t != nil && t.app != nil && t.app.overview != nil && !t.isWorkbench() && !t.isSettings() && !t.isUtility()
 }
 
 // isWorkbench reports whether the tab is the Workbench page. Like the Overview
 // it holds no repository and is not the picker.
 func (t *tab) isWorkbench() bool {
-	return t != nil && t.app != nil && t.app.workbench != nil
+	return t != nil && t.app != nil && t.app.workbench != nil && !t.isSettings() && !t.isUtility()
 }
 
 // isHome reports whether the tab is the picker: neither a repository, the
 // Overview nor Workbench.
 func (t *tab) isHome() bool {
-	return t != nil && !t.repository() && !t.isOverview() && !t.isWorkbench()
+	return t != nil && !t.repository() && !t.isOverview() && !t.isWorkbench() && !t.isSettings() && !t.isUtility()
 }
 
 // path is the repository the tab reads, or the folder its picker points at:
@@ -153,6 +156,12 @@ func (a *app) openedLinkedWorktree() bool {
 // its folder while it has none, or Home. A linked checkout says so in the
 // title itself rather than relying on an ambiguous icon alone.
 func (t *tab) title() string {
+	if t.isSettings() {
+		return tr("Settings")
+	}
+	if t.isUtility() {
+		return t.utilityTitle()
+	}
 	if t.isWorkbench() {
 		return tr("Workbench")
 	}
@@ -180,6 +189,12 @@ func (t *tab) title() string {
 // tooltip names the page under the pointer, so a pinned tab, which hides its
 // title, still says where it goes.
 func (t *tab) tooltip() string {
+	if t.isSettings() {
+		return tr("Settings")
+	}
+	if t.isUtility() {
+		return t.utilityTitle()
+	}
 	if t.isWorkbench() {
 		return tr("Workbench — find worktrees and branches across your repositories")
 	}
@@ -251,6 +266,9 @@ type shell struct {
 	// workbenchMemory is what the Workbench page reopens with: its search, view,
 	// filters and chosen rows survive closing the tab.
 	workbenchMemory workbenchMemory
+	// settingsTabMemory keeps the Settings category and subpage when the tab
+	// is closed and later reopened.
+	settingsTabMemory *settingsTabState
 
 	// tabFocus holds each tab pill's focus handle, so Up from a page's top
 	// row and Left and Right along the strip can move the focus to a pill.
@@ -258,6 +276,9 @@ type shell struct {
 	tabFocus     map[*tab]*ui.Element
 	tabReturn    int
 	tabReturnApp *app
+	// tabScroll remembers the title bar's sideways tab scroll while the
+	// strip is rebuilt for another tab or language.
+	tabScroll ui.ScrollState
 
 	// The shell-level palette overlays the active page without taking ownership
 	// of repository records or ordinary application safety forms.
@@ -467,6 +488,13 @@ func (s *shell) newTab(path string) *tab {
 		s.request(func() { s.showOverview(id, intent) })
 	}
 	a.openWorkbenchTab = func() { s.request(s.showWorkbench) }
+	a.openUtilityTab = func(id, title string, render func(*app)) {
+		s.request(func() { s.showUtilityTab(id, title, render) })
+	}
+	a.openSettingsTab = func(page int) bool {
+		s.request(func() { s.showSettingsTab(a, page) })
+		return true
+	}
 	a.workbenchRemember = func(m workbenchMemory) { s.workbenchMemory = m }
 	a.workbenchIsOpen = func(path string) bool {
 		for _, t := range s.tabs {

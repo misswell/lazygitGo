@@ -329,7 +329,7 @@ var zhHantPart123 = map[string]string{
 	"Undo %s?": "復原 %s？",
 	"Ctrl+Z":   "Ctrl+Z",
 	"Undo %s":  "復原 %s",
-	"lazygitGo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "lazygitGo 會先確認 HEAD、分支與工作區仍符合該操作後的狀態。如果之後有新的操作，復原會在覆寫任何內容前停止。",
+	"ugitgo will first verify that HEAD, the branch and the working tree still match the operation. Newer work stops Undo before anything is overwritten.": "ugitgo 會先確認 HEAD、分支與工作區仍符合該操作後的狀態。如果之後有新的操作，復原會在覆寫任何內容前停止。",
 	"Undid %s":         "已復原 %s",
 	"Undone":           "已復原",
 	"Recoverable":      "可復原",

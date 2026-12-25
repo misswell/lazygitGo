@@ -73,6 +73,7 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	(&fakeHost{}).use(t)
 	first, flit := whatsNew()[0], "Flit, our own code search engine, is faster"
 	a, tt := newsPicker(t, true)
+	openClassicHomeFromMoreTools(t, tt)
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}
@@ -172,6 +173,7 @@ func TestShortHomeScrollsToTheNews(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, tt := newsPicker(t, true)
+			openClassicHomeFromMoreTools(t, tt)
 			a.pickerStacked = setup.stacked
 			a.settings.HomeRecentHidden = !setup.recents
 			tt.Resize(1024, 480)
@@ -202,6 +204,7 @@ func TestShortHomeScrollsToTheNews(t *testing.T) {
 // page has no scroll bar of its own.
 func TestHomeNewsDoesNotMakeThePageScroll(t *testing.T) {
 	a, tt := newsPicker(t, true)
+	openClassicHomeFromMoreTools(t, tt)
 	a.openWorkbenchTab = func() {}
 	for _, language := range []string{"en", "zh-Hans", "ja", "es", "fr"} {
 		a.settings.Language = language
@@ -241,6 +244,7 @@ func TestWhatsNewMotionEnds(t *testing.T) {
 	modalMotionEnabled = true
 	t.Cleanup(func() { modalMotionEnabled = before })
 	a, tt := newsPicker(t, true)
+	openClassicHomeFromMoreTools(t, tt)
 	card := func() ui.Rect {
 		first, ok := tt.Find(whatsNew()[0].title)
 		if !ok {

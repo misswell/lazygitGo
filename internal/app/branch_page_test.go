@@ -14,6 +14,7 @@ import (
 func branchPageHarness(t *testing.T) *harness {
 	t.Helper()
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
 	h.app.workspaceTab = sectionBranches
 	h.refresh()
 	h.settle(t)

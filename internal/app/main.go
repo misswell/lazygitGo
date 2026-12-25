@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/launch"
+	"github.com/FleetingEcho/lazygitGo/internal/datadir"
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
@@ -19,8 +20,12 @@ import (
 
 type openState uint8
 
-// appName is the product name window titles and the picker show.
-const appName = "lazygitGo"
+// appName is the product name the home page, window titles and tray show.
+const appName = "ugitgo"
+
+// legacyAppName identifies the previous installation's data directory. New
+// builds read it for migration but keep their own app name, paths and lock.
+const legacyAppName = datadir.LegacyDataDirectoryName
 
 const (
 	stateEmpty openState = iota
@@ -76,16 +81,20 @@ func Main() {
 	// Only the window itself is limited: the agent and git-editor paths above
 	// are short commands that must run at normal speed.
 	applyResourceLimits()
-	// MyGo includes the app name in its single-instance key.
+	// MyGo includes the app name in its paths, single-instance key and native
+	// identity. ugitgo must coexist with the previous application, so its own
+	// name is active from the first lookup.
 	mygo.App.SetName(appName)
-	// A command typed while lazygitGo is running forwards its path to that app's
-	// tabbed window instead of creating a second process and window.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	if dir, err := mygo.App.Path(mygo.PathUserData); err != nil {
+		log.Printf("Could not resolve the ugitgo data directory: %v", err)
+	} else if err := datadir.EnsureLegacyDataMigrated(dir); err != nil {
+		log.Printf("Could not migrate legacy configuration into %q: %v", dir, err)
+	}
 
 	startFaultLog()
-	setupUpdater()
 	// The window reads the history and settings once it exists: the data
 	// directory is resolved from the application, so a first frame already
 	// has the chosen theme and the recent repositories.
@@ -215,5 +224,5 @@ const macOSWindowButtonHeight float32 = 14
 // button's centre lands on the centre of the bar.
 var macOSTrafficLightInset = mygo.Point{
 	X: 20,
-	Y: int(titleBarHeight/2 - macOSWindowButtonHeight/2),
+	Y: int(titleBarHeight)/2 - int(macOSWindowButtonHeight)/2,
 }

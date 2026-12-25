@@ -41,9 +41,7 @@ func TestCommitModeButtonSwitchesBetweenGraphAndHistory(t *testing.T) {
 	if h.app.workspaceTab != sectionHistory {
 		t.Fatalf("the commit row opened %d, want the mode it was left in", h.app.workspaceTab)
 	}
-	if err := h.tester.Click("Show graph"); err != nil {
-		t.Fatalf("return to the graph: %v", err)
-	}
+	pickHistoryMenuActionFor(t, h, "Show graph")
 	h.refresh()
 	if h.app.workspaceTab != sectionGraph || h.app.settings.CommitsAsHistory {
 		t.Fatalf("the mode button did not return to the graph: tab %d", h.app.workspaceTab)

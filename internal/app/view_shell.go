@@ -162,6 +162,10 @@ func (a *app) pageKind() int {
 		return 2
 	case a.workbench != nil:
 		return 4
+	case a.settingsTab != nil:
+		return 5
+	case a.utilityTab != nil:
+		return 6
 	}
 	return 0
 }
@@ -215,14 +219,25 @@ func (a *app) bodyView(topInset float32) {
 	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 	root.OnKey(safeEventBool(a.helpKeyFromText))
 	root.Children(func() {
-		ui.DynamicOn(func() int { trackUI(); return a.pageKind() }, func(kind int) {
-			switch kind {
+		type pageSurface struct {
+			kind    int
+			classic bool
+		}
+		ui.DynamicOn(func() pageSurface {
+			trackUI()
+			return pageSurface{kind: a.pageKind(), classic: a.settings.ClassicLayout}
+		}, func(surface pageSurface) {
+			switch surface.kind {
 			case 1, 3:
 				a.appView(overlayTopInset)
 			case 2:
 				a.overviewView()
 			case 4:
 				a.workbenchView()
+			case 5:
+				a.settingsTabView(overlayTopInset)
+			case 6:
+				a.utilityTabView()
 			default:
 				a.welcomeView(topInset)
 			}
@@ -481,15 +496,30 @@ func (a *app) initPromptView() {
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(overlayTopInset s.Attr) {
-	root := withBackdrop(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
-		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })), a.drawSpaceBackdrop)
+	professional := a.professionalShellActive()
+	box := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
+		themed(func(t *ui.Theme) s.Attr {
+			if professional {
+				return s.Background(t.Background)
+			}
+			return s.Background(islandBackdrop(t))
+		}))
+	root := box
+	if !professional {
+		root = withBackdrop(box, a.drawSpaceBackdrop)
+	}
 	a.observeClicks(root).Children(func() {
 		// A page covered by a full-window view takes no keys.
 		// Every island sits cardGap from the next, and the window's edges are the
 		// same: half of it here and half in each card's own margin, whatever the
 		// theme's surface style.
 		ui.Column().Style(
-			themed(func(*ui.Theme) s.Attr {
+			themed(func(t *ui.Theme) s.Attr {
+				if professional {
+					// The parity shell is flat: no island gap or margin between
+					// the title bar, repository toolbar, rail and status bar.
+					return s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Background(t.Background))
+				}
 				// The left, right and bottom islands meet the window's edge: their
 				// own half gap reaches past it, where the window clips it. Only the
 				// top keeps a gap, below the tab strip.
@@ -506,8 +536,12 @@ func (a *app) appView(overlayTopInset s.Attr) {
 					})
 					return
 				}
-				a.headerView()
-				a.mainArea()
+				if professional {
+					a.professionalShellView()
+				} else {
+					a.headerView()
+					a.mainArea()
+				}
 				a.statusBar()
 			})
 	})
@@ -832,13 +866,6 @@ func (a *app) headerButtons() {
 		buttons()
 	}
 	shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
-	noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
-	remoteButton := func(id, label, tip string, icon *ui.SVG, run func()) {
-		shown(action(id), func() {
-			iconButton(label, tip, icon, noRemote, run).
-				Tooltip(live(func() string { return noRemoteTip(a, tr(tip)) }))
-		})
-	}
 	group(0, func() {
 		shown(gitInit, func() {
 			iconButton("Initialize Git", "Not a Git repository yet. Click to initialize Git here and unlock the Git features.",
@@ -851,55 +878,9 @@ func (a *app) headerButtons() {
 		})
 	})
 	group(2, func() {
-		shown(a.canFetchAndTag, func() {
-			// A fetch that failed, as a private repository's does when it needs
-			// a second factor, leaves the button in the error color, saying why, and
-			// tries again when pressed.
-			ui.DynamicOn(live(func() [2]bool {
-				// Not before the remotes have been read.
-				missing := a.canMutateGitWorkspace() && !a.repositoryDetailsLoading && len(a.snapshot.Remotes) == 0
-				return [2]bool{missing, a.fetchFailure() != ""}
-			}), func(state [2]bool) {
-				missing, failed := state[0], state[1]
-				if missing {
-					// With nothing to fetch from, the button asks for the
-					// remote, in the error color so that its lack is seen.
-					shown(action("fetch"), func() {
-						iconButton("Fetch", "This repository has no remote yet. Click to add one.", fetchIcon,
-							func() bool { return a.actionBusy }, a.openAddRemote).
-							Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.Background(s.Palette.Danger.Alpha(0.55)), s.BorderColor(s.Palette.Danger),
-									s.Hover(s.Background(s.Palette.Danger.Alpha(0.75))))
-							}))
-					})
-					return
-				}
-				if !failed {
-					remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
-					return
-				}
-				shown(action("fetch"), func() {
-					iconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
-						Tooltip(live(func() string {
-							return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
-						})).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.Background(s.Palette.Danger.Alpha(0.35)), s.BorderColor(s.Palette.Danger))
-						}))
-				})
-			})
-		})
-		shown(a.canSyncCurrentBranch, func() {
-			// While the remote is asked, the button itself turns, in place of a
-			// dialog that might only close again.
-			ui.Show(liveBool(a.pullChecking), func() {
-				compactIconButton(navButtonBase()).Label(tr("Pull")).Tooltip(tr("Checking the remote…")).Disabled(true).
-					Children(func() { ui.Spinner().Label(tr("Checking the remote…")) })
-			}, func() {
-				remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
-			})
-			a.pushButton(action("push"))
-		})
+		a.fetchHeaderButton(action("fetch"))
+		a.pullHeaderButton(action("pull"))
+		a.pushButton(func() bool { return action("push")() && a.canSyncCurrentBranch() })
 	})
 	group(3, func() {
 		shown(action("refresh"), func() {
@@ -910,6 +891,62 @@ func (a *app) headerButtons() {
 	group(4, func() {
 		shown(theme, a.themeButton)
 		shown(settings, func() { iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, nil, a.openSettings) })
+	})
+}
+
+// fetchHeaderButton is the shared Fetch control of both repository headers.
+// It keeps the no-remote and failed-fetch guidance in one place.
+func (a *app) fetchHeaderButton(visible func() bool) {
+	ui.Show(liveBool(func() bool { return visible() && a.canFetchAndTag() }), func() {
+		ui.DynamicOn(live(func() [2]bool {
+			// Not before the remotes have been read.
+			missing := a.canMutateGitWorkspace() && !a.repositoryDetailsLoading && len(a.snapshot.Remotes) == 0
+			return [2]bool{missing, a.fetchFailure() != ""}
+		}), func(state [2]bool) {
+			missing, failed := state[0], state[1]
+			noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
+			if missing {
+				// With nothing to fetch from, the button asks for the remote,
+				// in the error color so that its lack is seen.
+				iconButton("Fetch", "This repository has no remote yet. Click to add one.", fetchIcon,
+					func() bool { return a.actionBusy }, a.openAddRemote).
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Background(s.Palette.Danger.Alpha(0.55)), s.BorderColor(s.Palette.Danger),
+							s.Hover(s.Background(s.Palette.Danger.Alpha(0.75))))
+					}))
+				return
+			}
+			if !failed {
+				iconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+					Tooltip(live(func() string { return noRemoteTip(a, tr("Fetch from the remotes")) }))
+				return
+			}
+			// A fetch that failed, as a private repository's does when it needs
+			// a second factor, leaves the button in the error color, saying why,
+			// and tries again when pressed.
+			iconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+				Tooltip(live(func() string {
+					return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
+				})).
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Background(s.Palette.Danger.Alpha(0.35)), s.BorderColor(s.Palette.Danger))
+				}))
+		})
+	})
+}
+
+// pullHeaderButton is the shared Pull control. The spinner stays in place while
+// the remote is asked, instead of opening a dialog that might only close again.
+func (a *app) pullHeaderButton(visible func() bool) {
+	ui.Show(liveBool(func() bool { return visible() && a.canSyncCurrentBranch() }), func() {
+		noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
+		ui.Show(liveBool(a.pullChecking), func() {
+			compactIconButton(navButtonBase()).Label(tr("Pull")).Tooltip(tr("Checking the remote…")).Disabled(true).
+				Children(func() { ui.Spinner().Label(tr("Checking the remote…")) })
+		}, func() {
+			iconButton("Pull", "Pull from the upstream branch", pullIcon, noRemote, a.confirmPull).
+				Tooltip(live(func() string { return noRemoteTip(a, tr("Pull from the upstream branch")) }))
+		})
 	})
 }
 
@@ -1162,6 +1199,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	if tab != previous && previous == sectionWorktrees {
 		a.clearWorktreeStatuses()
 	}
+	if tab != previous {
+		a.leaveProfessionalAuxForPage(tab)
+	}
 	// History may show a filtered list while the Graph shows every commit,
 	// so the same index names different commits in the two sections. Carry
 	// the chosen commit across by hash rather than by position.
@@ -1284,18 +1324,20 @@ func (a *app) sectionCount(section int) int {
 
 func (a *app) contentView() {
 	type content struct {
-		section int
-		bisect  bool
+		section   int
+		bisect    bool
+		workspace bool
 	}
 	// History and Graph are one page here, so that moving between them keeps
 	// it and only crossfades what is inside.
 	ui.DynamicOn(func() content {
 		trackUI()
 		section := a.workspaceTab
+		workspace := section == sectionCode && a.professionalWorkspaceShown()
 		if isCommitSection(section) {
 			section = sectionHistory
 		}
-		return content{section, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
+		return content{section, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active, workspace}
 	}, func(key content) {
 		page := func() { a.workspaceContentView(key.section) }
 		if key.section == sectionHistory {
@@ -1347,8 +1389,12 @@ func (a *app) commitModeContentView() {
 func (a *app) workspaceContentView(section int) {
 	switch section {
 	case sectionChanges:
-		a.collapsibleContentPaneSplit(&a.changesPaneWidth, &a.filePaneCollapsed,
-			"Expand file list", a.filesView, a.fileDetailsView)
+		if a.jjMode() {
+			a.collapsibleContentPaneSplit(&a.changesPaneWidth, &a.filePaneCollapsed,
+				"Expand file list", a.filesView, a.fileDetailsView)
+		} else {
+			a.professionalChangesWorkspace()
+		}
 	case sectionHistory:
 		a.historyView()
 	case sectionGraph:
@@ -1366,6 +1412,10 @@ func (a *app) workspaceContentView(section int) {
 	case sectionReflog:
 		a.reflogView()
 	case sectionCode:
+		if a.professionalWorkspaceShown() {
+			a.professionalWorkspaceView()
+			return
+		}
 		a.codeView()
 	case sectionCompare:
 		a.comparePage()
@@ -1467,6 +1517,10 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 }
 
 func (a *app) statusBar() {
+	if a.professionalShellActive() {
+		a.professionalStatusBar()
+		return
+	}
 	bar := statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(safeEvent(a.statusBarMenu))
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	bar.Children(func() {

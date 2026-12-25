@@ -779,6 +779,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	tt.SetDark(false)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 
 	if err := tt.Click("Theme"); err != nil {
 		t.Fatalf("click the theme icon: %v", err)
@@ -824,6 +825,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 // tool in daily use, unlike settings and the shortcut list.
 func TestHeaderBarChoosesATheme(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
 	h.app.settings.Theme = "GitHub Light"
 	h.refresh()
 
@@ -1128,8 +1130,9 @@ func TestShortcutNotificationDefaultAndConfigured(t *testing.T) {
 	}
 }
 
-// A profile saved before Overview existed gets it once, visible and first;
-// after that the user's own choice to hide or move it is kept.
+// A profile saved before Overview existed gets it once, visible and first,
+// while new profiles continue to land on Workspace; after that the user's own
+// choice to hide or move Overview is kept.
 func TestOverviewIsShownFirstForExistingProfilesOnce(t *testing.T) {
 	legacy := appSettings{
 		VisibleSections: []string{"code", "changes", "history"},
@@ -1142,8 +1145,8 @@ func TestOverviewIsShownFirstForExistingProfilesOnce(t *testing.T) {
 	if migrated.SectionOrder[0] != "overview" || migrated.SectionOrder[1] != "code" {
 		t.Fatalf("Overview is not first: %v", migrated.SectionOrder)
 	}
-	if !migrated.OverviewPlacementMigrated || !migrated.OpenRepositoriesOnOverview {
-		t.Fatalf("the migration was not completed (landing on Overview too): %+v", migrated)
+	if !migrated.OverviewPlacementMigrated || !migrated.OverviewStartConfigured || migrated.OpenRepositoriesOnOverview {
+		t.Fatalf("legacy profile migration should show Overview first and still land on Workspace: %+v", migrated)
 	}
 
 	// The user hides it and moves it last: that sticks.

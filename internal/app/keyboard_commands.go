@@ -44,6 +44,7 @@ func keyboardCommands() []keyboardCommand {
 		}},
 		{"Changes", "a", "Stage or unstage all changes", 0, ui.KeyA, (*app).toggleStageAllShown},
 		{"Changes", "s", "Stash changes", 0, ui.KeyS, (*app).openStashForm},
+		{"Changes", "Ctrl+H", "Show or hide stashed changes in the Changes pane", ui.Ctrl, ui.KeyH, (*app).toggleProfessionalChangesStash},
 		{"Changes", "f", "Fetch from the remotes", 0, ui.KeyF, (*app).beginFetch},
 		{"Changes", "i", "Ignore file in .gitignore", 0, ui.KeyI, func(a *app) { a.ignoreSelectedFile(false) }},
 		{"Changes", "I", "Exclude file locally", ui.Shift, ui.KeyI, func(a *app) { a.ignoreSelectedFile(true) }},
@@ -235,7 +236,20 @@ func (a *app) keyboardActionGroup() string {
 		return "Diff review"
 	case "commit-files", "branch-files", "stash-files", "comparison-files", "file-history-files", "file-history", "branch-commits":
 		return "Historical files"
-
+	case "branches":
+		return "Branches"
+	case "stashes":
+		return "Stash"
+	case "tags":
+		return "Tags"
+	case "worktrees":
+		return "Worktrees"
+	case "submodules":
+		return "Submodules"
+	case "remotes":
+		return "Remotes"
+	case "commits":
+		return "History and graph"
 	case "remote-branches":
 		return "Remote branches"
 	}
@@ -295,10 +309,12 @@ func (a *app) registerGitCommands(bind keyBinder) {
 	group := a.keyboardActionGroup()
 	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane() == "diff" && a.diffState != nil
 	inScope := func(command keyboardCommand) bool {
+		changesStash := a.workspaceTab == sectionChanges && !a.jjMode() &&
+			command.group == "Changes" && command.key == ui.KeyH && command.mods == ui.Ctrl
 		// The Branches page lists remote branches, not remotes, so the Remotes
 		// keys ride along with the Remote branches keys and act on the chosen
 		// branch's remote. Without this they would never be registered.
-		return command.group == group ||
+		return command.group == group || changesStash ||
 			(group == "Remote branches" && command.group == "Remotes") ||
 			(changesDiff && command.opensChangesCommitForm())
 	}

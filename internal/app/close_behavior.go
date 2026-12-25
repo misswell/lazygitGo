@@ -13,7 +13,7 @@ func (a *app) closeBehaviorSetting() {
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		ui.Text(tr("Closing the window")).Style(s.FontWeight(s.Bold))
 		settingsSwitch("Keep running in the tray when the window is closed",
-			"Turn this off to quit lazygitGo when you click the close button.",
+			"Turn this off to quit ugitgo when you click the close button.",
 			bindFunc(keep, func(on bool) {
 				a.settings.QuitOnClose = !on
 				a.settingsChanged()
@@ -21,7 +21,7 @@ func (a *app) closeBehaviorSetting() {
 		ui.Text(live(func() string {
 			switch {
 			case !keep():
-				return tr("The close button quits lazygitGo.")
+				return tr("The close button quits ugitgo.")
 			case !trayReady:
 				return tr("This system has no tray, so the close button always quits.")
 			}

@@ -24,6 +24,33 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 // staged in part is in both.
 func (a *app) sectionFiles(staged bool) (files []repository.File) {
 	query := strings.TrimSpace(a.fileSearch)
+	if a.professionalPendingIndependent() {
+		pending := a.professionalPendingPathsForFiles(a.snapshot.Files)
+		for _, file := range a.snapshot.Files {
+			if file.HasMergeConflicts || file.JJConflict {
+				continue
+			}
+			if !pathMatches(query, file.Path) && !pathMatches(query, file.PreviousPath) {
+				continue
+			}
+			mapped := professionalPendingMappedFile(file, pending[file.Path])
+			if !changesFileMatchesStatus(mapped, a.fileStatusFilter) {
+				continue
+			}
+			if a.review.filter && a.review.files[file.Path] {
+				continue
+			}
+			if staged {
+				if !mapped.Staged {
+					continue
+				}
+			} else if !mapped.Unstaged || (a.ignoreUntracked && !mapped.Tracked) {
+				continue
+			}
+			files = append(files, file)
+		}
+		return files
+	}
 	for _, file := range a.visibleReviewFiles(a.snapshot.Files) {
 		if file.HasMergeConflicts || file.JJConflict {
 			continue
@@ -49,13 +76,58 @@ func (a *app) stageAllShown() {
 	files, narrowed := a.shownSectionFiles(false)
 	taken := files
 	if !narrowed {
-		taken = a.snapshot.Files
+		if a.stageAllSkipsConflicts() {
+			taken = a.stageableNonConflictFiles()
+		} else {
+			taken = a.snapshot.Files
+		}
 	}
 	a.beforeStaging(taken, func() { a.stageShown(files, narrowed) })
 }
 
+// stageAllSkipsConflicts reports whether Stage All has to steer around
+// unresolved conflicts. The professional layout stages through the real Git
+// index, where git add -A marks a conflicted file resolved with its markers
+// still in it. The classic layout and JJ keep their own behavior.
+func (a *app) stageAllSkipsConflicts() bool {
+	return !a.settings.ClassicLayout && !a.jjMode() && hasConflictedFiles(a.snapshot.Files)
+}
+
+// stageableNonConflictFiles are the files Stage All takes while conflicts are
+// unresolved: every file with unstaged changes except the conflicts, which
+// wait for their own Resolve or Mark resolved action.
+func (a *app) stageableNonConflictFiles() []repository.File {
+	files := make([]repository.File, 0, len(a.snapshot.Files))
+	for _, file := range a.snapshot.Files {
+		if !file.Unstaged || file.HasMergeConflicts || file.JJConflict || file.Resolved {
+			continue
+		}
+		files = append(files, file)
+	}
+	return files
+}
+
 func (a *app) stageShown(files []repository.File, narrowed bool) {
+	if a.professionalPendingIndependent() {
+		if !narrowed {
+			files = a.snapshot.Files
+		}
+		a.moveProfessionalPendingShown(files, true, narrowed)
+		return
+	}
 	if !narrowed {
+		if a.stageAllSkipsConflicts() {
+			targets := a.stageableNonConflictFiles()
+			if len(targets) == 0 {
+				return
+			}
+			a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
+				return requireChangesSession(s).StageFiles(ctx, targets)
+			}, func() {
+				a.notifyStaged(targets, func() { a.notifyUndoable(tr("Staged all changes")) })
+			})
+			return
+		}
 		all := a.snapshot.Files
 		a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
 			return requireChangesSession(s).StageAll(ctx)
@@ -130,6 +202,14 @@ func (a *app) notifySkippedFiles(files []string) {
 
 // unstageAllShown is stageAllShown for the staged section.
 func (a *app) unstageAllShown() {
+	if a.professionalPendingIndependent() {
+		files, narrowed := a.shownSectionFiles(true)
+		if !narrowed {
+			files = a.professionalPendingSnapshotFiles()
+		}
+		a.moveProfessionalPendingShown(files, false, narrowed)
+		return
+	}
 	files, narrowed := a.shownSectionFiles(true)
 	if !narrowed {
 		a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
@@ -150,6 +230,22 @@ func (a *app) unstageAllShown() {
 // everything when nothing is. With a search or a filter it looks only at the
 // files the list shows, so pressing it never reaches the ones that are hidden.
 func (a *app) toggleStageAllShown() {
+	if a.professionalPendingIndependent() {
+		if shown, narrowed := a.shownSectionFiles(true); narrowed {
+			if len(shown) > 0 {
+				a.unstageAllShown()
+				return
+			}
+			a.stageAllShown()
+			return
+		}
+		if len(a.professionalPendingSnapshotFiles()) > 0 {
+			a.unstageAllShown()
+			return
+		}
+		a.stageAllShown()
+		return
+	}
 	if shown, narrowed := a.shownSectionFiles(true); narrowed {
 		if len(shown) > 0 {
 			a.unstageAllShown()
@@ -163,4 +259,27 @@ func (a *app) toggleStageAllShown() {
 		return
 	}
 	a.stageAllShown()
+}
+
+func (a *app) moveProfessionalPendingShown(files []repository.File, pending, narrowed bool) {
+	if len(files) == 0 {
+		return
+	}
+	if err := a.professionalPendingMoveFiles(files, pending); err != nil {
+		a.notify("warning", tr("Cannot change pending selection"), err.Error())
+		return
+	}
+	title := "Removed all changes from pending commit"
+	if pending {
+		title = "Added all changes to pending commit"
+	}
+	if narrowed {
+		count := len(files)
+		if pending {
+			title = trf("Added %d matching file%s to pending commit", count, pluralS(count))
+		} else {
+			title = trf("Removed %d matching file%s from pending commit", count, pluralS(count))
+		}
+	}
+	a.notify("success", title, "")
 }

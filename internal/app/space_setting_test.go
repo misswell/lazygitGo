@@ -12,9 +12,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// classicBackdropHarness opens the screenshot repository in the classic shell,
+// where the animated background effect is drawn.
+func classicBackdropHarness(t *testing.T, dark bool) (*app, *ui.Tester, *updates) {
+	t.Helper()
+	a, tt, updated := newScreenshotHarness(t, dark)
+	useClassicRegressionLayout(t, a)
+	redraw()
+	tt.Frame()
+	return a, tt, updated
+}
+
 func TestBackdropChoiceDrawsInNord(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, false)
+	a, tt, _ := classicBackdropHarness(t, false)
 	a.settings.Theme = "Nord"
 	a.settingsChanged()
 	redraw()
@@ -100,7 +111,7 @@ func TestRainAngleKeepsStraightDownApartFromUnset(t *testing.T) {
 
 func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	a.settings.BackdropEffect = "rain"
 	a.settingsChanged()
 	redraw()
@@ -155,7 +166,7 @@ func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
 // After a rest the effect goes on from the picture it had and gathers speed.
 func TestBackdropEasesInAfterARest(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	a.settings.BackdropEffect = "rain"
 	a.settingsChanged()
 	redraw()
@@ -187,7 +198,7 @@ func TestBackdropEasesInAfterARest(t *testing.T) {
 
 func TestBackdropScenesDrawAndRest(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	shot := func(effect string) []byte {
 		a.settings.BackdropEffect = effect
 		a.settingsChanged()
@@ -298,7 +309,7 @@ func TestBackdropShowsOverTheHomePicture(t *testing.T) {
 }
 
 func TestThemeMenuLeadsToTheBackgroundEffect(t *testing.T) {
-	_, tt, _ := newScreenshotHarness(t, true)
+	_, tt, _ := classicBackdropHarness(t, true)
 	button, ok := tt.Find("Theme")
 	if !ok {
 		t.Fatalf("no theme button: %q", tt.Texts())
@@ -450,7 +461,7 @@ func TestSnowLiesOnlyOnceItHasFallen(t *testing.T) {
 func TestBackdropStaysOutOfLightThemes(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	for _, effect := range []string{"stars", "rain", "snow", "circuit"} {
-		a, tt, _ := newScreenshotHarness(t, true)
+		a, tt, _ := classicBackdropHarness(t, true)
 		// moves reports whether the effect runs, which it does only if drawn.
 		moves := func() bool {
 			redraw()
@@ -515,7 +526,7 @@ func backdropPictures(a *app, tt *ui.Tester, step func()) (pictures, moved float
 func TestBackdropKeepsUpWithScrolling(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}); backdropScrollsUntil = time.Time{} })
 	for _, effect := range []string{"snow", "aurora", "circuit", "fireworks", "ink"} {
-		a, tt, _ := newScreenshotHarness(t, true)
+		a, tt, _ := classicBackdropHarness(t, true)
 		a.settings.BackdropEffect, a.settings.BackdropUnfocused = effect, true
 		a.settingsChanged()
 		redraw()
@@ -556,6 +567,7 @@ func TestBackdropKeepsUpWithScrolling(t *testing.T) {
 func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	a, tt := newBackgroundPickerShot(t)
+	openClassicHomeFromMoreTools(t, tt)
 	a.settings.HomeBackgroundDisabled = true
 	// lit is how much of the list's empty part the effect changes.
 	lit := func(opacity float64, dark bool) int {
@@ -751,7 +763,7 @@ func TestFishingBoatsSetting(t *testing.T) {
 // is not the active one yet. A window that was put away starts it again.
 func TestBackdropWaitsForTheFirstPage(t *testing.T) {
 	t.Cleanup(func() { backdropOpen = true; setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	run := func(seconds int) {
 		for end := a.keyWindow.Now().Add(time.Duration(seconds) * time.Second); a.keyWindow.Now().Before(end); {
 			tt.Advance(time.Second / 60)
@@ -808,7 +820,7 @@ func TestBackdropWaitsForTheFirstPage(t *testing.T) {
 // there at first, what comes sets out from the window's edge, and it fills up.
 func TestBackdropPlaysFromItsBeginning(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := newScreenshotHarness(t, true)
+	a, tt, _ := classicBackdropHarness(t, true)
 	choose := func(effect string) {
 		a.settings.BackdropEffect = effect
 		a.settingsChanged()

@@ -277,6 +277,7 @@ func (a *app) showDroppedFiles(files []string) {
 		a.setSectionVisible(sectionCode, true)
 		a.saveSettings()
 	}
+	a.leaveProfessionalWorkspaceForEditor()
 	a.setWorkspaceTab(sectionCode)
 	a.openDroppedFiles(files)
 }

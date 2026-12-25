@@ -211,6 +211,9 @@ func (a *app) changeRowsFrom(files []repository.File) []changeRow {
 	// Idle frames reuse the rows until one of their inputs changes. The review
 	// filter depends on state that is edited in place, so those frames build
 	// afresh.
+	if a.professionalPendingIndependent() && a.professionalPendingPruneForFiles(files) {
+		a.changeRowsMemo = changeRowsMemo{}
+	}
 	cacheable := !a.review.filter
 	var key changeRowsMemoKey
 	if cacheable {
@@ -259,6 +262,9 @@ type changeRowsMemo struct {
 }
 
 func (a *app) buildChangeRowsFrom(files []repository.File) []changeRow {
+	if a.professionalPendingIndependent() {
+		return a.buildProfessionalPendingRows(files)
+	}
 	files = a.visibleReviewFiles(files)
 	if a.fileTreeMode {
 		return buildChangeTreeRows(files, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded, a.changesExpanded, a.fileTreeCollapsed)
@@ -454,6 +460,11 @@ func splitChangeRows(rows []changeRow) changeSections {
 // unstaged files. Each section is its own list, so its header stays at the top
 // while its files scroll under it, and the two are set apart by a gap.
 func (a *app) filesView() {
+	a.syncClassicLayout()
+	if !a.settings.ClassicLayout && !a.jjMode() {
+		a.professionalChangesView()
+		return
+	}
 	window := ui.Current()
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		a.syncChangesPane()
@@ -861,7 +872,7 @@ func sectionSelection(selected, base, count int) int {
 // that never scrolls, then its files in a list of their own. A section that
 // fills takes the room its pane gives it, and its list scrolls under its
 // header; one that does not takes the height of its rows, up to a limit.
-func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, expanded bool, section changeSection, fill bool) {
+func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, expanded bool, section changeSection, fill bool, maxRows ...int) {
 	current := func() ([]changeRow, int, int) { return a.changeSectionRows(state) }
 	items := func() []changeRow {
 		rows, _, _ := current()
@@ -904,6 +915,9 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				limit := 5
 				if section == changeSectionMerge {
 					limit = 3
+				}
+				if len(maxRows) > 0 && maxRows[0] > 0 {
+					limit = maxRows[0]
 				}
 				list.Style(s.Dynamic(func() s.Attr {
 					trackUI()
@@ -1146,6 +1160,10 @@ func (a *app) changesViewMenu(menu *ui.Menu) {
 // commitBox keeps the commit message and action on one line. The destination
 // branch stays in the input tooltip instead of spending a second row on text.
 func (a *app) commitBox() {
+	if !a.settings.ClassicLayout {
+		a.professionalCommitBox()
+		return
+	}
 	ui.Row().Style(s.Align(s.Center), s.Padding(8), s.Gap(8), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
 		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
@@ -1249,6 +1267,9 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 				ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
 			}
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
+			if section == changeSectionChanges && !a.jjMode() {
+				ui.Text(tr("Default")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
 			// The count of files sits by the title, and makes way for the count
 			// of checked ones.
 			ui.Show(live(func() bool {
@@ -1463,7 +1484,11 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			a.toggleChangeForBatch(change.staged, file.Path)
 		}
 	}))
-	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))
+	observers := []func(ui.InputEvent){a.rightClickChooses(handler(choose))}
+	if !a.jjMode() {
+		observers = append(observers, a.professionalChangeDoubleClick(change))
+	}
+	a.keepDiffTabOnDoubleClick(element, file.Path, observers...)
 	row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
 		_, base, _ := a.changeSectionRows(state)
 		a.fileRowMenu(menu, base+row.Index(), services)
@@ -1603,6 +1628,18 @@ func (a *app) resolveConflictFile(file repository.File, current bool) {
 // beginStageFile stages or unstages one file, whichever row asked for it.
 func (a *app) beginStageFile(file repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
+		return
+	}
+	if a.professionalPendingIndependent() {
+		raw, ok := a.professionalSnapshotFile(file.Path)
+		if !ok {
+			raw = file
+		}
+		if stage && a.unsavedFile(raw.Path) {
+			a.beforeStaging([]repository.File{raw}, func() { a.professionalPendingToggleFile(raw, true) })
+			return
+		}
+		a.professionalPendingToggleFile(raw, stage)
 		return
 	}
 	if stage && a.unsavedFile(file.Path) {

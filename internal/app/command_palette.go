@@ -1111,8 +1111,9 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 							func() bool { return s.activeApp() == nil }, func() {
 								a := s.activeApp()
 								s.closeCommandPalette(false)
-								a.openSettingsSection(settingsPageCommands)
-								a.openCustomCommandForm(index)
+								s.openSettingsPage(a, settingsPageCommands, func(page *app) {
+									page.openCustomCommandForm(index)
+								})
 							})
 					})
 				}
@@ -1265,7 +1266,7 @@ func (s *shell) paletteShellOutput() {
 					flatIconButton("Save as command", "Keep this command line in your custom commands", plusIcon, 15, 5, nil, func() {
 						s.palette.shellRun = paletteShellRun{}
 						s.closeCommandPalette(false)
-						v.app.saveShellLineAsCustomCommand(v.line)
+						s.saveShellLineAsCustomCommand(v.app, v.line)
 					})
 				}
 				flatIconButton("Dismiss", "Clear this output", closeIcon, 15, 5, nil, func() {
@@ -1326,6 +1327,21 @@ func (a *app) saveShellLineAsCustomCommand(line string) {
 		a.settingsUI.customCommandFormName = commandTitle(line)
 		a.settingsUI.customCommandFormCommand = line
 	}
+}
+
+func (s *shell) saveShellLineAsCustomCommand(a *app, line string) {
+	line = strings.TrimSpace(line)
+	if line == "" || a == nil {
+		return
+	}
+	existing := slices.IndexFunc(a.settings.CustomCommands, func(c customCommandSetting) bool { return c.Command == line })
+	s.openSettingsPage(a, settingsPageCommands, func(page *app) {
+		page.openCustomCommandForm(existing)
+		if existing < 0 {
+			page.settingsUI.customCommandFormName = commandTitle(line)
+			page.settingsUI.customCommandFormCommand = line
+		}
+	})
 }
 
 func searchPlaceholder(actions bool) string {

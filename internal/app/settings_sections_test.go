@@ -38,6 +38,8 @@ func TestNormalizeSectionOrder(t *testing.T) {
 
 func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.pathUserData = t.TempDir()
 	h.app.settingsUI.page = settingsPageWorkspace
 	h.app.openSettings()
@@ -110,6 +112,8 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 
 func TestDefaultSectionsShowEveryPage(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	if !slices.Equal(h.app.settings.VisibleSections, defaultVisibleSections) {
 		t.Fatalf("default sections = %q, want %q", h.app.settings.VisibleSections, defaultVisibleSections)
 	}
@@ -129,6 +133,8 @@ func TestDefaultSectionsShowEveryPage(t *testing.T) {
 // first sections are hidden still opens on a section that shows.
 func TestHiddenSectionLeavesTheSidebar(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.settings.VisibleSections = []string{
 		"graph", "branches", "remotes", "tags", "worktrees", "submodules", "reflog",
 	}
@@ -155,6 +161,8 @@ func TestHiddenSectionLeavesTheSidebar(t *testing.T) {
 // one whose index the row would have had before sections were hidden.
 func TestSidebarClickMapsVisibleRows(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.settings.VisibleSections = []string{"graph", "branches", "remotes"}
 	h.app.applySettingsChange()
 	h.refresh()

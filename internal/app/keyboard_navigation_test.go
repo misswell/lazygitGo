@@ -42,6 +42,15 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 	a.update = h.updates.update
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
+	// Hunk staging operates on the real Git index. Choose that workflow
+	// explicitly instead of changing the professional shell back to classic.
+	h.waitFor(t, "local Git session", func() bool { return a.professionalPendingAvailable() })
+	a.professionalPendingEnterIndexMode()
+	if !a.professionalPendingIndexMode() {
+		t.Fatal("the Changes page did not enter the real Git index workflow")
+	}
+	redraw()
+	h.refresh()
 	h.waitFor(t, "three unstaged hunks", func() bool { return a.diffState != nil && len(a.diffState.Hunks()) == 3 })
 	press := func(key ui.Key) {
 		h.tester.Key(0, key)
@@ -102,6 +111,7 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	root := nativePath("/w/project")
 	label := "Open " + root
 	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{Root: root, Branch: "main"}}})
+	a.settings.ClassicLayout = true
 	a.recentRepositories = []recentRepository{{Path: root, LastOpened: timeNow()}}
 	h := &harness{app: a, updates: newUpdates()}
 	a.update = h.updates.update
@@ -462,9 +472,7 @@ func TestKeyboardTabLeavesListRowCheckbox(t *testing.T) {
 	h.app.selectedCommit = 0
 	h.refresh()
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
-	if err := h.tester.Click("Select multiple commits"); err != nil {
-		t.Fatal(err)
-	}
+	pickHistoryMenuActionFor(t, h, "Select multiple commits")
 	h.refresh()
 	if err := h.tester.Click("Select commit for batch actions"); err != nil {
 		t.Fatal(err)
@@ -528,6 +536,8 @@ func TestKeyboardConfirmationEscapeCancelsAndEnterContinues(t *testing.T) {
 
 func TestKeyboardTabStillTraversesToolbarAndConfirmationControls(t *testing.T) {
 	h, _ := historyHarness(t)
+	useClassicRegressionLayout(t, h.app)
+	h.refresh()
 	h.app.keyboardFocus = "toolbar"
 	h.refresh()
 	h.tester.Key(0, ui.KeyTab)
@@ -592,6 +602,7 @@ func TestEscapeClosesAnOpenMenuBeforeGoingBack(t *testing.T) {
 // was typed after Escape closed the menu went to the stop, not the editor.
 func TestClickThatOpensAMenuLeavesTheFocusInIt(t *testing.T) {
 	h := menuTestApp(t)
+	useClassicRegressionLayout(t, h.app)
 	h.refresh()
 	r, ok := h.tester.Find("Theme")
 	if !ok {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 type changesDownloadSession struct{ fakeSession }
@@ -20,6 +21,35 @@ func (s changesDownloadSession) ChangesPatch(_ context.Context, side repository.
 	}
 	_, err := io.WriteString(to, strings.Join(names, " "))
 	return err
+}
+
+func openChangesMoreActionsMenu(t *testing.T, h *harness) {
+	t.Helper()
+	h.refresh()
+	toolbar, ok := h.tester.Find(tr("Changes toolbar"))
+	if !ok || toolbar.W <= 0 || toolbar.H <= 0 {
+		t.Fatal("the Changes toolbar is missing")
+	}
+	for _, info := range h.tester.AccessAll() {
+		if info.Name != tr("More actions") || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			continue
+		}
+		switch info.Role {
+		case ui.RoleButton, ui.RoleMenuButton, ui.RolePopUpButton:
+		default:
+			continue
+		}
+		bounds := info.Bounds
+		if bounds.X < toolbar.X-0.5 || bounds.Y < toolbar.Y-0.5 ||
+			bounds.X+bounds.W > toolbar.X+toolbar.W+0.5 ||
+			bounds.Y+bounds.H > toolbar.Y+toolbar.H+0.5 {
+			continue
+		}
+		h.tester.ClickAt(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
+		h.tester.Frame()
+		return
+	}
+	t.Fatal("the Changes toolbar has no reachable More actions button")
 }
 
 func TestChangesDownloadAsPatch(t *testing.T) {
@@ -49,11 +79,14 @@ func TestChangesDownloadAsPatch(t *testing.T) {
 	} {
 		t.Run(item, func(t *testing.T) {
 			download(t, want[0], want[1], func(h *harness) {
-				if err := h.tester.Click("More actions"); err != nil {
-					t.Fatal(err)
+				openChangesMoreActionsMenu(t, h)
+				if err := chooseMenuPath(h.tester, "Download"); err != nil {
+					t.Fatalf("open the Download submenu: %v", err)
 				}
-				h.chooseMenuItem(t, "Download")
-				h.chooseMenuItem(t, item)
+				if !clickDrawnItem(h.tester, item) {
+					t.Fatalf("the Download submenu has no %q item: %q", item, h.texts())
+				}
+				h.settle(t)
 			})
 		})
 	}

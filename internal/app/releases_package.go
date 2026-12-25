@@ -18,11 +18,11 @@ import (
 
 // latestReleaseAPI is where the newest published release is read from. It is a
 // variable so tests can point it at a local server.
-var latestReleaseAPI = "https://api.github.com/repos/FleetingEcho/lazygitGo/releases/latest"
+var latestReleaseAPI = "https://api.github.com/repos/misswell/lazygitGo/releases/latest"
 
 // releasesWebBase serves the release pages and assets. Unlike the API it has
 // no per-address request limit, so it answers when the API refuses.
-var releasesWebBase = "https://github.com/FleetingEcho/lazygitGo/releases"
+var releasesWebBase = "https://github.com/misswell/lazygitGo/releases"
 
 // packageRelease is a published release the running build is behind.
 type packageRelease struct {
@@ -52,7 +52,7 @@ func fetchLatestRelease(ctx context.Context, client *http.Client, arch string) (
 		return packageRelease{}, err
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
-	request.Header.Set("User-Agent", "lazygitGo-update-check")
+	request.Header.Set("User-Agent", "ugitgo-update-check")
 	response, err := client.Do(request)
 	if err != nil {
 		return packageRelease{}, err
@@ -75,7 +75,7 @@ func fetchLatestRelease(ctx context.Context, client *http.Client, arch string) (
 	}
 	result := packageRelease{Version: strings.TrimPrefix(strings.TrimSpace(release.TagName), "v"), Page: release.HTMLURL}
 	for _, asset := range release.Assets {
-		if asset.Name == "lazygitgo_"+result.Version+"_"+arch+".deb" {
+		if asset.Name == "ugitgo_"+result.Version+"_"+arch+".deb" {
 			result.DebURL, result.DebName, result.DebDigest = asset.URL, asset.Name, asset.Digest
 			break
 		}
@@ -93,7 +93,7 @@ func fetchLatestReleaseFromWeb(ctx context.Context, client *http.Client, arch st
 	if err != nil {
 		return packageRelease{}, err
 	}
-	request.Header.Set("User-Agent", "lazygitGo-update-check")
+	request.Header.Set("User-Agent", "ugitgo-update-check")
 	response, err := noRedirect.Do(request)
 	if err != nil {
 		return packageRelease{}, err
@@ -110,12 +110,12 @@ func fetchLatestReleaseFromWeb(ctx context.Context, client *http.Client, arch st
 	}
 	result := packageRelease{Version: version, Page: releasesWebBase + "/tag/" + tag}
 
-	name := "lazygitgo_" + version + "_" + arch + ".deb"
+	name := "ugitgo_" + version + "_" + arch + ".deb"
 	request, err = http.NewRequestWithContext(ctx, http.MethodGet, releasesWebBase+"/download/"+tag+"/SHA256SUMS", nil)
 	if err != nil {
 		return packageRelease{}, err
 	}
-	request.Header.Set("User-Agent", "lazygitGo-update-check")
+	request.Header.Set("User-Agent", "ugitgo-update-check")
 	sums, err := client.Do(request)
 	if err != nil {
 		return packageRelease{}, err
@@ -190,8 +190,8 @@ func checkPackageRelease(ctx context.Context) (*packageRelease, error) {
 // packageUpdateAdvice says how to install a release from its .deb.
 func packageUpdateAdvice(release packageRelease) string {
 	if release.DebName == "" {
-		return trf("lazygitGo %s is available. Download it from the releases page.", release.Version)
+		return trf("ugitgo %s is available. Download it from the releases page.", release.Version)
 	}
-	return trf("lazygitGo %s is available. Download %s, then install it with: sudo apt install ./%s",
+	return trf("ugitgo %s is available. Download %s, then install it with: sudo apt install ./%s",
 		release.Version, release.DebName, release.DebName)
 }

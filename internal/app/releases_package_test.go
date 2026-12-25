@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,8 +98,8 @@ func TestVersionNewerComparesDottedNumbers(t *testing.T) {
 func TestFetchLatestReleaseFindsTheDebForTheArchitecture(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"tag_name":"v1.24.0","html_url":"https://example.test/r","assets":[
-			{"name":"lazygitgo_1.24.0_arm64.deb","browser_download_url":"https://example.test/arm.deb"},
-			{"name":"lazygitgo_1.24.0_amd64.deb","browser_download_url":"https://example.test/amd.deb","digest":"sha256:test"}]}`))
+			{"name":"ugitgo_1.24.0_arm64.deb","browser_download_url":"https://example.test/arm.deb"},
+			{"name":"ugitgo_1.24.0_amd64.deb","browser_download_url":"https://example.test/amd.deb","digest":"sha256:test"}]}`))
 	}))
 	defer server.Close()
 	previous := latestReleaseAPI
@@ -108,11 +109,37 @@ func TestFetchLatestReleaseFindsTheDebForTheArchitecture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if release.Version != "1.24.0" || release.DebURL != "https://example.test/amd.deb" || release.DebName != "lazygitgo_1.24.0_amd64.deb" || release.DebDigest != "sha256:test" {
+	if release.Version != "1.24.0" || release.DebURL != "https://example.test/amd.deb" || release.DebName != "ugitgo_1.24.0_amd64.deb" || release.DebDigest != "sha256:test" {
 		t.Fatalf("release = %+v", release)
 	}
 	if advice := packageUpdateAdvice(release); advice == "" {
 		t.Fatal("no advice")
+	}
+}
+
+func TestTrustedDebianAssetOnlyAcceptsTheFork(t *testing.T) {
+	version := "0.1.0"
+	name := "ugitgo_" + version + "_" + runtime.GOARCH + ".deb"
+	digest := "sha256:" + strings.Repeat("a", 64)
+	valid := packageRelease{
+		Version:   version,
+		DebName:   name,
+		DebURL:    "https://github.com/misswell/lazygitGo/releases/download/v" + version + "/" + name,
+		DebDigest: digest,
+	}
+	if !trustedDebianAsset(valid) {
+		t.Fatal("the fork's verified Debian asset was rejected")
+	}
+	upstream := valid
+	upstream.DebURL = "https://github.com/FleetingEcho/lazygitGo/releases/download/v" + version + "/" + name
+	if trustedDebianAsset(upstream) {
+		t.Fatal("an upstream Debian asset was accepted")
+	}
+	legacyName := valid
+	legacyName.DebName = "lazygitgo_" + version + "_" + runtime.GOARCH + ".deb"
+	legacyName.DebURL = "https://github.com/misswell/lazygitGo/releases/download/v" + version + "/" + legacyName.DebName
+	if trustedDebianAsset(legacyName) {
+		t.Fatal("a legacy-named Debian asset was accepted")
 	}
 }
 

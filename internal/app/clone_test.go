@@ -399,14 +399,13 @@ func TestCloneFormPassesSpeedOptionsToGit(t *testing.T) {
 	}
 }
 
-// Home starts with its folder path focused: the ? key opens the shortcut help
-// while nothing is typed in it, and is text once something is.
+// Home's Open… path form starts with its folder path focused: the ? key opens
+// the shortcut help while nothing is typed in it, and is text once something is.
 func TestQuestionMarkOpensHelpFromTheEmptyHomePath(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tt := ui.NewTester(a.view, 1280, 800)
 	t.Cleanup(tt.Close)
-	redraw()
-	tt.Frame()
+	openHomeOpenPathForm(t, tt)
 	if !a.textFocused() {
 		t.Fatal("the folder path does not start focused")
 	}

@@ -62,17 +62,17 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 	source := func() bool { return a.writingSource }
 	tab := func(label string, on func() bool, choose func()) {
 		button := navButtonBase().Label(tr(label)).OnClick(handler(choose))
-		button.Style(s.Padding(3, 10), cornerRadius(6), s.NoShrink(true), s.Dynamic(func() s.Attr {
+		button.Style(s.Padding(3, 10), cornerRadius(6), s.MinWidth(0), s.Shrink(1), s.Dynamic(func() s.Attr {
 			trackUI()
 			if on() {
 				return s.Of(s.TextColor(s.Palette.Text), s.FontWeight(s.Bold), s.Background(s.Palette.Surface))
 			}
 			return s.TextColor(s.Palette.TextMuted)
 		}), s.Hover(s.TextColor(s.Palette.Text)))
-		button.Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
+		button.Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true), s.MinWidth(0)) })
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
-		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center), s.NoShrink(true), s.Wrap(true)).Children(func() {
 			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
 			tab("Markdown", source, func() { a.writingSource = true })
 			ui.Box().Style(s.Grow(1))
@@ -128,7 +128,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 		if uploads {
 			options.ImageStore = a.draftImages.store
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
+		ui.Column().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.Height(max(height, 96)+draftToolbarHeight), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8)).Children(func() {
 			a.draftToolbar(e.doc, uploads)
 			images, services := e.images, currentServices()
@@ -139,7 +139,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			// takes most of that back.
 			view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
 			if autofocus {
-				view.Text().AutoFocus()
+				view.Text().AutoFocus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
 	})

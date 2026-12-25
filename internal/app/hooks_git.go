@@ -125,11 +125,11 @@ func (a *app) gitProblem(h hooks.Hook) string {
 	case !repository.ValidGitHookID(h.ID):
 		return trf("The hook's id %q cannot be written into a Git hook. Give the hook another id in its JSON.", h.ID)
 	case st.Blocked != "":
-		return trf("Git is told to read hooks from %s, which another tool manages. lazygitGo does not write there.", st.Blocked)
+		return trf("Git is told to read hooks from %s, which another tool manages. ugitgo does not write there.", st.Blocked)
 	}
 	for _, f := range hooks.GitFilesOf(h) {
 		if slices.Contains(st.Foreign(), f) {
-			return trf("%s already exists and was not written by lazygitGo. It was left as it is, and nothing was installed.", f)
+			return trf("%s already exists and was not written by ugitgo. It was left as it is, and nothing was installed.", f)
 		}
 	}
 	return ""
@@ -154,11 +154,11 @@ func (a *app) gitCanRemove(h hooks.Hook) bool {
 func gitCaveats(dir string, files []string) string {
 	return strings.Join([]string{
 		trf("Writes %s in %s.", strings.Join(files, ", "), dir),
-		tr("Commits and pushes made inside lazygitGo are judged by the app itself, so Git does not ask twice."),
+		tr("Commits and pushes made inside ugitgo are judged by the app itself, so Git does not ask twice."),
 		tr("Commits made while rebasing, merging or cherry-picking, and pushes of tags or deletions, are not checked."),
 		tr("git commit --no-verify and git push --no-verify skip these hooks, as they skip any Git hook."),
 		tr("Hooks that only ask need someone at a terminal to answer. Without one they stop the commit or push."),
-		tr("If lazygitGo is moved or removed, the hook files do nothing until they are installed again."),
+		tr("If ugitgo is moved or removed, the hook files do nothing until they are installed again."),
 	}, "\n")
 }
 
@@ -178,7 +178,7 @@ func (a *app) confirmInstallHookInGit(h hooks.Hook) {
 		items = append(items, trf("Runs in Git at: %s", hookStageName(e)))
 	}
 	for _, e := range cover.AppOnly {
-		items = append(items, trf("Only in lazygitGo: %s", hookStageName(e)))
+		items = append(items, trf("Only in ugitgo: %s", hookStageName(e)))
 	}
 	found := confirmNotice{title: tr("What this does"), items: items, warn: true}
 	name := tr(h.Name)
@@ -196,7 +196,7 @@ func (a *app) confirmInstallHookInGit(h hooks.Hook) {
 					}
 				}
 				return plan
-			}, trf("“%s” now runs in Git too. Each file was run once and reached lazygitGo.", name))
+			}, trf("“%s” now runs in Git too. Each file was run once and reached ugitgo.", name))
 		},
 	})
 }
@@ -209,7 +209,7 @@ func (a *app) confirmRemoveHookFromGit(h hooks.Hook) {
 	name := tr(h.Name)
 	a.askConfirm(confirmRequest{
 		title:        "Remove from Git",
-		message:      trf("Take “%s” out of this repository's Git hooks? Commits and pushes made on the command line are no longer checked by it. It keeps working inside lazygitGo.", name),
+		message:      trf("Take “%s” out of this repository's Git hooks? Commits and pushes made on the command line are no longer checked by it. It keeps working inside ugitgo.", name),
 		confirmLabel: "Remove",
 		destructive:  true,
 		run: func() {
@@ -251,12 +251,12 @@ func (a *app) confirmInstallAllInGit() {
 		}
 	}
 	if len(chosen) == 0 {
-		a.notify("warning", "Git hooks", tr("None of the hooks that are on can run in Git. They only work inside lazygitGo."))
+		a.notify("warning", "Git hooks", tr("None of the hooks that are on can run in Git. They only work inside ugitgo."))
 		return
 	}
 	items := []string{trf("Run in Git too: %s", strings.Join(names, ", "))}
 	if len(appOnly) > 0 {
-		items = append(items, trf("Only in lazygitGo: %s", strings.Join(appOnly, ", ")))
+		items = append(items, trf("Only in ugitgo: %s", strings.Join(appOnly, ", ")))
 	}
 	found := confirmNotice{title: tr("What this does"), items: items, warn: true}
 	a.askConfirm(confirmRequest{
@@ -275,7 +275,7 @@ func (a *app) confirmInstallAllInGit() {
 					}
 				}
 				return plan
-			}, tr("Your hooks now run in Git too. Each file was run once and reached lazygitGo."))
+			}, tr("Your hooks now run in Git too. Each file was run once and reached ugitgo."))
 		},
 	})
 }
@@ -287,12 +287,12 @@ func (a *app) confirmRemoveAllFromGit() {
 	}
 	a.askConfirm(confirmRequest{
 		title:        "Remove Git hooks",
-		message:      tr("Remove lazygitGo's Git hooks from this repository? Commits and pushes made on the command line are no longer checked. Files that someone else wrote are not touched."),
+		message:      tr("Remove ugitgo's Git hooks from this repository? Commits and pushes made on the command line are no longer checked. Files that someone else wrote are not touched."),
 		confirmLabel: "Remove",
 		destructive:  true,
 		run: func() {
 			a.applyGitHooks(func(repository.GitHookPlan) repository.GitHookPlan { return repository.GitHookPlan{} },
-				tr("lazygitGo's Git hooks were removed."))
+				tr("ugitgo's Git hooks were removed."))
 		},
 	})
 }
@@ -301,7 +301,7 @@ func (a *app) confirmRemoveAllFromGit() {
 // still point at another one.
 func (a *app) updateGitHooks() {
 	a.applyGitHooks(func(plan repository.GitHookPlan) repository.GitHookPlan { return plan },
-		tr("The Git hook files now point at this lazygitGo."))
+		tr("The Git hook files now point at this ugitgo."))
 }
 
 // applyGitHooks changes which hooks the files run, then runs each file once the
@@ -403,7 +403,7 @@ func (a *app) gitHooksPanel() {
 				hookChip(state, color)
 				ui.Spacer()
 				if available && st.loaded && st.status.Stale() && !st.busy {
-					iconTextButton("Update", "The Git hook files point at another copy of lazygitGo. Write them again for this one.", updateIcon, true, a.updateGitHooks)
+					iconTextButton("Update", "The Git hook files point at another copy of ugitgo. Write them again for this one.", updateIcon, true, a.updateGitHooks)
 				}
 			})
 			switch {
@@ -412,10 +412,10 @@ func (a *app) gitHooksPanel() {
 			case st.err != "":
 				ui.Text(st.err).Style(s.TextColor(s.Palette.Danger), smallText(1))
 			case st.loaded && st.status.Blocked != "":
-				ui.Text(trf("Git is told to read hooks from %s, which another tool manages. lazygitGo does not write there.", st.status.Blocked)).
+				ui.Text(trf("Git is told to read hooks from %s, which another tool manages. ugitgo does not write there.", st.status.Blocked)).
 					Style(s.TextColor(s.Palette.Warning), smallText(1))
 			case st.loaded && st.status.Stale():
-				ui.Text(tr("The Git hook files point at another copy of lazygitGo, so they may do nothing.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+				ui.Text(tr("The Git hook files point at another copy of ugitgo, so they may do nothing.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
 			}
 		})
 	})
@@ -448,9 +448,9 @@ func (a *app) hookGitChip(h hooks.Hook) {
 		case gitFitSome:
 			chip(tr("Some in Git"), s.Palette.Warning, tr("This hook is in some of the Git hook files it needs, not all. Install it in Git again to finish."))
 		case gitFitCan:
-			chip(tr("Can work in Git"), s.Palette.Accent, tr("Not in Git yet. It only checks what is done in lazygitGo until you install it in Git."))
+			chip(tr("Can work in Git"), s.Palette.Accent, tr("Not in Git yet. It only checks what is done in ugitgo until you install it in Git."))
 		default:
-			chip(tr("App only"), s.Palette.TextMuted, tr("Only works inside lazygitGo: Git has no hook for deleting a branch."))
+			chip(tr("App only"), s.Palette.TextMuted, tr("Only works inside ugitgo: Git has no hook for deleting a branch."))
 		}
 	})
 }

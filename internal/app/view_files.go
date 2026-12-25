@@ -35,6 +35,13 @@ func (a *app) openCommitForm(amend bool) {
 func (a *app) beginCommitWithoutHooks() { a.commitStaged(true, false) }
 
 func (a *app) commitStaged(skipHooks, amendLast bool) {
+	a.commitStagedWith(skipHooks, amendLast || a.showCommitForm && a.commitAmend, nil)
+}
+
+// commitStagedWith is the shared commit path. onSuccess runs after the commit
+// and its snapshot refresh succeed, so only callers that explicitly requested
+// a follow-up (the Changes commit box's push option) act on it.
+func (a *app) commitStagedWith(skipHooks, amend bool, onSuccess func()) {
 	if a.commitBlockedByOperation() {
 		a.notifyToast(appToast{
 			kind:        "warning",
@@ -44,18 +51,43 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 		})
 		return
 	}
-	if strings.TrimSpace(a.commitSummary) == "" || (!hasStagedFiles(a.snapshot.Files) && !a.mergeCommitReady()) {
+	amend = amend && !skipHooks
+	independent := a.professionalPendingIndependent()
+	var selected repository.SelectedCommitRequest
+	if independent {
+		if strings.TrimSpace(a.commitSummary) == "" {
+			return
+		}
+		request, blocker := a.professionalPendingCommitRequest(skipHooks, amend)
+		if blocker != "" {
+			a.notify("warning", tr("Cannot commit selected files"), blocker)
+			return
+		}
+		selected = request
+	} else if strings.TrimSpace(a.commitSummary) == "" || (!hasStagedFiles(a.snapshot.Files) && !a.mergeCommitReady()) {
 		return
 	}
 	summary := strings.TrimSpace(a.commitSummary)
 	body := strings.TrimSpace(a.commitBody)
-	amend := (amendLast || a.showCommitForm && a.commitAmend) && !skipHooks
+	if independent {
+		selected.Summary = summary
+		selected.Description = body
+		selected.Amend = amend
+	}
 	message := trf("Committed %s", summary)
 	if amend {
 		message = trf("Amended %s", summary)
 	}
 	run := func() {
 		a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
+			if independent {
+				committer, ok := session.(repository.SelectedCommitSession)
+				if !ok {
+					return fmt.Errorf("selected commit is unavailable for this repository")
+				}
+				_, err := committer.CommitSelected(ctx, selected)
+				return err
+			}
 			if skipHooks {
 				return requireChangesSession(session).CommitWithoutHooks(ctx, summary, body)
 			}
@@ -64,19 +96,27 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 			a.commitSummary = ""
 			a.commitBody = ""
 			a.commitAmend = false
+			a.professionalAmend = false
+			a.professionalPush = false
 			a.showCommitForm = false
+			if independent {
+				a.professionalPendingClearAfterCommit()
+			}
+			if onSuccess != nil {
+				onSuccess()
+			}
 		})
 	}
 	// The app's own pre-commit hooks look at the message and the staged
 	// changes first. A commit that skips hooks skips them too.
 	guarded := func() {
-		if skipHooks {
+		if skipHooks || independent {
 			run()
 			return
 		}
 		a.guardCommit(summary, body, run)
 	}
-	a.afterStagedCheck(func() {
+	checked := func() {
 		if skipHooks {
 			a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", guarded)
 		} else if amend {
@@ -84,7 +124,12 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 		} else {
 			guarded()
 		}
-	})
+	}
+	if independent {
+		a.afterProfessionalPendingCheck(selected.Paths, checked)
+		return
+	}
+	a.afterStagedCheck(checked)
 }
 
 // toggleStageSelected stages the selected file when it has unstaged changes,
@@ -93,11 +138,21 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 // the file where it is.
 func (a *app) toggleStageSelected() {
 	if _, selected := a.selectedLineCount(); selected {
+		if a.professionalPendingIndependent() {
+			a.notify("", tr("Keep the line selection"), tr("Use the diff actions to stage or unstage the selected lines."))
+			return
+		}
 		a.beginLineAction()
 		return
 	}
 	change, ok := a.detailChange()
 	if !ok {
+		return
+	}
+	if !a.settings.ClassicLayout && !a.jjMode() &&
+		(change.file.HasMergeConflicts || change.file.JJConflict || change.file.Resolved) {
+		a.notify("", tr("Resolve this conflict first"),
+			tr("Use the conflict actions to choose a side or mark it resolved."))
 		return
 	}
 	if change.staged {
@@ -334,7 +389,8 @@ func (a *app) lineSelectionControls(withHint bool) {
 					default:
 						hint = tr("Click line numbers to pick lines.")
 					}
-					ui.Text(hint).Style(textStyle, s.Width(0), s.Grow(1)).Tooltip(hint)
+					ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), smallText(2),
+						s.Width(0), s.MinWidth(0), s.Grow(1)).Tooltip(hint)
 				}
 			})
 			if current.multi {
@@ -621,6 +677,19 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 	}
 	change := a.changeRows[index]
 	file := change.file
+	if a.canMutateGitWorkspace() && !a.jjMode() {
+		pending := change.staged
+		if a.professionalPendingIndependent() && a.professionalPendingContains(file.Path) {
+			pending = true
+		}
+		label := "Add to pending commit"
+		if pending {
+			label = "Remove from pending commit"
+		}
+		m.Item(tr(label)).Disabled(a.actionBusy || a.session == nil || file.HasMergeConflicts ||
+			file.JJConflict || file.Resolved).OnClick(handler(func() { a.professionalToggleChange(change) }))
+		m.Separator()
+	}
 	a.openInEditorItems(m, file.Path)
 	if !file.HasMergeConflicts {
 		a.wholeFileMenuItem(m)
@@ -733,6 +802,11 @@ func (a *app) commitFormModal() {
 }
 
 func (a *app) fileDetailsView() {
+	a.syncClassicLayout()
+	if !a.settings.ClassicLayout && !a.jjMode() {
+		a.professionalFileDetailsView()
+		return
+	}
 	type choice struct {
 		change changeRow
 		valid  bool
@@ -772,6 +846,60 @@ func (a *app) fileDetailsView() {
 			a.changedFileBody(current.change.file)
 		})
 	})
+}
+
+// professionalFileDetailsView is the flat, edge-to-edge detail pane beside the
+// professional Changes list. It shares the real diff reads, editor and
+// conflict protections with the JJ view above.
+func (a *app) professionalFileDetailsView() {
+	a.ensureProfessionalChangesDiffLayout()
+	type choice struct {
+		change changeRow
+		valid  bool
+	}
+	selected := live(func() choice {
+		change, ok := a.detailChange()
+		return choice{change, ok}
+	})
+	type wanted struct {
+		choice
+		unread bool
+	}
+	ui.Watch(live(func() wanted { return wanted{selected(), a.diffKey == "" && !a.fileEditing} }), func(current, _ wanted) {
+		a.syncFileEdit(current.change.diffFile())
+		if !a.fileEditing {
+			a.requestFileDiff()
+			a.followBlame()
+			a.followBlameTab()
+		}
+	})
+	ui.Column().Label(tr("File details")).Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0),
+		s.Background(s.Palette.Background), s.Padding(6, 10), s.Overflow(s.Clip)).Children(func() {
+		ui.DynamicOn(selected, func(current choice) {
+			if !current.valid {
+				a.emptyRegion("empty-file-details", tr("Select a changed file"),
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Text(tr("Select a changed file")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			a.changedFileHeader(current.change)
+			a.changedFileBody(current.change.file)
+		})
+	})
+}
+
+// ensureProfessionalChangesDiffLayout starts the professional Changes page
+// side by side, as UGit does, without overwriting a later user toggle.
+func (a *app) ensureProfessionalChangesDiffLayout() {
+	if a.professionalChangesDiffDefaulted {
+		return
+	}
+	a.professionalChangesDiffDefaulted = true
+	if !a.diffSplit {
+		a.diffSplit = true
+		a.applyDiffOptions()
+	}
 }
 
 // changedFileInset is the padding of the card that shows a changed file.
@@ -827,21 +955,44 @@ func (a *app) changedFileHeader(change changeRow) {
 				a.diffWrapButton()
 				a.exportDiffButton()
 			} else {
+				if !a.jjMode() {
+					a.changedFileHunkNavigationControls()
+				}
 				ui.Show(liveBool(func() bool { _, on := a.diffEditing(); return !on }), func() { a.diffViewOptionsWith(nil, false) })
+				if !a.jjMode() {
+					flatIconButton("Blame", "Show line blame for this file", blameIcon, 14, 4,
+						liveBool(func() bool { return file.Deleted || a.actionBusy || a.session == nil }), a.beginBlame)
+					flatIconButton("File history", "Show the history of this file", historyIcon, 14, 4,
+						liveBool(func() bool { return a.actionBusy || a.session == nil }), func() { a.findFileHistories(file.Path) })
+				}
 			}
 			a.fileActionsMenu(file)
 		})
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-		// Only the side on screen: a file changed both ways is listed in each
-		// section, and the header speaks for the one chosen.
 		ui.Text(changeStatusLetter(change)).Style(s.Width(30), s.FontWeight(s.Bold),
 			themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
 		if file.HasMergeConflicts || file.JJConflict {
 			pillBadge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 		} else if a.jjMode() {
 			pillBadge(tr("Working copy"))
+		} else if a.professionalPendingIndependent() {
+			// The row's side is the pending selection, not Git's index. Show
+			// the real index state so a Git-staged file remains Staged while
+			// it sits in Changes, and a partly staged file shows both sides.
+			indexState, ok := a.professionalSnapshotFile(file.Path)
+			if !ok {
+				indexState = file
+			}
+			if indexState.Staged {
+				pillBadge(tr("Staged"))
+			}
+			if indexState.Unstaged {
+				pillBadge(tr("Unstaged"))
+			}
 		} else {
+			// In Git index mode the file is listed on each side it occupies,
+			// and the header speaks for the chosen side.
 			if change.staged {
 				pillBadge(tr("Staged"))
 			} else {
@@ -865,6 +1016,22 @@ func (a *app) changedFileHeader(change changeRow) {
 			ui.Text(tr(conflictExplanation(file))).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
 		})
 	}
+}
+
+// changedFileHunkNavigationControls gives the right-hand diff the previous and
+// next hunk controls UGit shows beside its layout and blame actions.
+func (a *app) changedFileHunkNavigationControls() {
+	count := live(func() int {
+		if a.diffState == nil {
+			return 0
+		}
+		return len(a.diffState.Hunks())
+	})
+	disabled := liveBool(func() bool { return a.actionBusy || count() == 0 })
+	flatIconButton("Previous diff hunk", "Go to the previous diff hunk ([)", chevronUpIcon, 14, 4, disabled,
+		func() { navigateDiffHunk(a.diffState, -1) })
+	flatIconButton("Next diff hunk", "Go to the next diff hunk (])", chevronDownIcon, 14, 4, disabled,
+		func() { navigateDiffHunk(a.diffState, 1) })
 }
 
 func (a *app) changedFileBody(file repository.File) {

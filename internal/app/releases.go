@@ -7,10 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/updater"
 )
 
-const projectRepositoryURL = "https://github.com/FleetingEcho/lazygitGo"
+const projectRepositoryURL = "https://github.com/misswell/lazygitGo"
 
 // updateCheckInterval is how often a running app looks for a new release on
 // its own. Releases are rare, so a few hours is prompt enough, and it keeps the
@@ -20,7 +19,7 @@ const updateCheckInterval = 4 * time.Hour
 // appVersionFallback is the version to show when the build carries none, as
 // `go run` and the tests do. `mygo build` links the version mygo.json names,
 // which is the one a release is stamped with.
-const appVersionFallback = "1.11.4"
+const appVersionFallback = "0.1.0"
 
 // appUpdateInfo is the updater state the title bar and Settings share. The
 // updater owns the check and installation flow; the app only presents its
@@ -39,40 +38,16 @@ func currentAppVersion() string {
 	return appVersionFallback
 }
 
-// setupUpdater installs the native update window before the application
-// starts. lazygitGo has no webview, so the native plugin keeps updates available
-// on every platform without adding a browser runtime.
-func setupUpdater() {
-	mygo.Use(updater.New(updater.Options{Interval: updateCheckInterval}))
-}
-
-// watchUpdater connects the process-wide updater to this window's chrome.
-// Automatic checks happen in the plugin; the shell only keeps the version it
-// should advertise and opens the plugin window when its icon is clicked.
+// watchUpdater keeps the version and release-page link available while native
+// automatic installation stays disabled until this fork has its own signed
+// update feed configured.
 func watchUpdater(s *shell) {
-	s.checkForUpdates = updater.CheckForUpdates
-	nativeEnabled := mygo.Updater.Enabled()
-	if usePackageUpdates(nativeEnabled) {
-		if debianInstallerAvailable() {
-			s.packageUpdate.install = installDebianUpdate
+	s.setUpdateInfo(appUpdateInfo{Enabled: false})
+	s.checkForUpdates = func() {
+		if a := s.activeApp(); a != nil && a.openExternalURL != nil {
+			a.openExternalURL(releasesWebBase)
 		}
-		s.packageUpdate.restart = func() { mygo.App.Relaunch() }
-		watchPackageUpdates(s, checkPackageRelease)
-		return
 	}
-	s.setUpdateInfo(appUpdateInfo{
-		AvailableVersion: updater.AvailableVersion(),
-		LastCheck:        updater.LastCheck(),
-		Enabled:          nativeEnabled,
-	})
-	s.stopUpdateWatch = updater.OnChange(safeEvent0(func() {
-		info := appUpdateInfo{
-			AvailableVersion: updater.AvailableVersion(),
-			LastCheck:        updater.LastCheck(),
-			Enabled:          mygo.Updater.Enabled(),
-		}
-		s.update(func() { s.setUpdateInfo(info) })
-	}))
 }
 
 // nextUpdateCheck is the wait before the next automatic check: the interval

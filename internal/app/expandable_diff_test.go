@@ -61,6 +61,10 @@ func TestStagingByLineAndHunkWithExpandableLines(t *testing.T) {
 				}
 			}
 			a.setWorkspaceTab(sectionChanges)
+			a.professionalPendingEnterIndexMode()
+			if !a.professionalPendingIndexMode() {
+				t.Fatal("the Changes page did not enter Git index mode")
+			}
 			a.beginRefresh()
 			wait("the expandable diff", func() bool { return a.diffState != nil && a.diffWhole != "" })
 			if got := a.diffState.New.Line(29); got != "line 30 changed" {

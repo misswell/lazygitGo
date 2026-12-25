@@ -158,6 +158,8 @@ func TestCommitFilesPanelCollapsesAndRestores(t *testing.T) {
 	for _, layout := range []int{commitDetailsLeftRight, commitDetailsTopBottom} {
 		t.Run(fmt.Sprint(layout), func(t *testing.T) {
 			h, _ := historyHarness(t)
+			useClassicRegressionLayout(t, h.app)
+			h.refresh()
 			h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 			h.waitFor(t, "the commit diff", func() bool {
 				return h.app.commitDiffState != nil && !h.app.commitDiffLoading

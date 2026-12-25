@@ -65,9 +65,16 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 	if tt.HasText(nativePath("/work/first")) || !tt.HasText(nativePath("/work/second")) {
 		t.Fatalf("search did not narrow the cards: %v", tt.Texts())
 	}
-	if err := tt.Click(nativePath("/work/second")); err != nil {
+	row := "Open " + nativePath("/work/second")
+	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
+	tt.Frame()
+	if a.state != stateEmpty || a.selectedRecent != 1 {
+		t.Fatalf("single click should select the filtered row without opening: state=%v selected=%d", a.state, a.selectedRecent)
+	}
+	doubleClickAt(t, tt, row)
 	for range 8 {
 		if a.state == stateReady && len(updates.done) == 0 {
 			break
@@ -173,11 +180,9 @@ func TestRecentRowContextMenuHidesEntry(t *testing.T) {
 	}
 }
 
-func TestRecentRowOpensTheRepositoryOnAClick(t *testing.T) {
+func TestRecentRowOpensTheRepositoryOnADoubleClick(t *testing.T) {
 	a, tt, updates := recentTester(t, recentRepository{Path: nativePath("/work/project"), LastOpened: timeNow()})
-	if err := tt.Click(nativePath("/work/project")); err != nil {
-		t.Fatalf("click row: %v", err)
-	}
+	doubleClickAt(t, tt, nativePath("/work/project"))
 	for range 8 {
 		if a.state == stateReady && len(updates.done) == 0 {
 			break
@@ -187,7 +192,7 @@ func TestRecentRowOpensTheRepositoryOnAClick(t *testing.T) {
 		tt.Frame()
 	}
 	if a.state != stateReady {
-		t.Fatalf("one click did not open the repository: state=%v err=%q", a.state, a.errMessage)
+		t.Fatalf("double click did not open the repository: state=%v err=%q", a.state, a.errMessage)
 	}
 	if a.path != nativePath("/work/project") {
 		t.Fatalf("opened path is %q, want the clicked repository", a.path)
@@ -234,6 +239,7 @@ func TestLinkedWorktreeBadgeSurvivesRestart(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 	if len(second.recentRepositories) != 1 || !second.recentRepositories[0].Worktree {
 		t.Fatalf("linked-worktree identity was not restored: %+v", second.recentRepositories)
 	}
@@ -300,6 +306,7 @@ func TestLoadHistoryRecoversExistingWorktreeBadge(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 	if _, found := tt.Find("Worktree · feature"); !found {
 		t.Fatalf("older linked-worktree card has no badge: %v", tt.Texts())
 	}
@@ -352,6 +359,7 @@ func TestRecentCardLongIdentityBadgeStaysInsideCard(t *testing.T) {
 		Branch: "(no branch)", LastOpened: timeNow(),
 	}
 	_, tt, _ := recentTester(t, repo)
+	openClassicHomeFromMoreTools(t, tt)
 	card, cardFound := tt.Find("Open " + repo.Path)
 	badge, badgeFound := tt.Find("Worktree · " + name)
 	if !cardFound || !badgeFound {
@@ -439,6 +447,7 @@ func TestEnterWithAnEmptyFieldOpensTheSelectedRow(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
+	openClassicHomeFromMoreTools(t, tt)
 	if a.path != "" {
 		t.Fatalf("the picker must start with an empty field, got %q", a.path)
 	}

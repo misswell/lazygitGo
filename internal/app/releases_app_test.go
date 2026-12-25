@@ -26,7 +26,7 @@ func TestUpdateSettingsShowsStatus(t *testing.T) {
 	if err := h.tester.Click("1.38.0"); err != nil {
 		t.Fatalf("open the running version's release page: %v", err)
 	}
-	if opened := h.tester.OpenedURLs(); len(opened) != 1 || opened[0] != "https://github.com/FleetingEcho/lazygitGo/releases/tag/v1.38.0" {
+	if opened := h.tester.OpenedURLs(); len(opened) != 1 || opened[0] != "https://github.com/misswell/lazygitGo/releases/tag/v1.38.0" {
 		t.Fatalf("version link opened %v, want the GitHub release for v1.38.0", opened)
 	}
 	if !h.tester.HasText("Up to date · checked just now") {

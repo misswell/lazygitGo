@@ -92,10 +92,17 @@ func TestToolbarVisibilitySettingsToggleIndependently(t *testing.T) {
 	if _, found := h.tester.AccessByRole(ui.RoleButton, "Activity & recovery"); found {
 		t.Fatal("hidden Activity remains in the status bar")
 	}
-	for _, label := range []string{"Push", "Refresh", "Git hosting settings", "Toggle terminal"} {
-		if _, found := h.tester.Find(label); !found {
-			t.Errorf("an independent choice hid %s", label)
+	for _, label := range []string{"Push", "Git hosting settings", "Toggle terminal"} {
+		info, found := professionalControlInfo(h.tester, label)
+		if !found || info.Disabled || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			t.Errorf("an independent choice hid or disabled %s: found=%v info=%+v", label, found, info)
 		}
+	}
+	clickProfessionalButton(t, h.tester, "More actions")
+	h.tester.Frame()
+	refresh, found := h.tester.AccessByRole(ui.RoleMenuItem, "Refresh")
+	if !found || refresh.Disabled || refresh.Offscreen || refresh.Bounds.W <= 0 || refresh.Bounds.H <= 0 {
+		t.Fatalf("the header More actions menu lost Refresh after hiding Pull: found=%v info=%+v", found, refresh)
 	}
 	saved := loadAppSettings(h.app.pathUserData)
 	if !slices.Equal(saved.HiddenHeaderActions, []string{"pull"}) ||

@@ -91,6 +91,7 @@ func (s *shell) activate(i int) {
 	if i < 0 || i >= len(s.tabs) {
 		return
 	}
+	leavingTab := s.activeTab()
 	leaving := s.activeApp()
 	// The page leaving saves the keys typed into its panes: it gets no frame
 	// of its own once the switch is made.
@@ -107,6 +108,9 @@ func (s *shell) activate(i int) {
 			prev.hideCodeFiles()
 		}
 	}
+	if target := s.tabs[i]; target.isSettings() && leavingTab != nil && leavingTab != target && !leavingTab.isSettings() {
+		s.bindSettingsTabSource(target, leavingTab)
+	}
 	s.pullSettings()
 	s.active = i
 	s.pushSettings(s.tabs[i].app)
@@ -117,10 +121,12 @@ func (s *shell) activate(i int) {
 	s.tabs[i].app.workbenchShown()
 	s.refreshTitle()
 	s.invalidate()
-	s.tabs[i].app.showCodeFiles()
-	// Index reads follow the repository and window lifecycle: switching back
-	// to a hidden page revalidates its index before it is offered to search.
-	s.tabs[i].app.resumeCodeSearchIndex()
+	if !s.tabs[i].isSettings() && !s.tabs[i].isUtility() {
+		s.tabs[i].app.showCodeFiles()
+		// Index reads follow the repository and window lifecycle: switching back
+		// to a hidden page revalidates its index before it is offered to search.
+		s.tabs[i].app.resumeCodeSearchIndex()
+	}
 	// The page coming in may have been hidden while its repository moved:
 	// read it again so it shows what Git holds now.
 	s.refreshForegroundTab()
@@ -196,13 +202,13 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 	}
 
 	active := s.activeApp()
-	if active != nil {
+	if active != nil && !s.activeTab().isSettings() && !s.activeTab().isUtility() {
 		active.resumeCodeSearchIndex()
 	}
 	if s.refreshAllOnFocus {
 		s.refreshAllOnFocus = false
 		for _, t := range s.tabs {
-			if t.app != nil && t.app != active {
+			if t.app != nil && t.app != active && !t.isSettings() && !t.isUtility() {
 				t.app.requestAmbientRefresh()
 			}
 		}
@@ -225,7 +231,7 @@ func (s *shell) syncRepositoryWatches() {
 
 // refreshActiveTab reads the repository of the page on screen again.
 func (s *shell) refreshActiveTab() {
-	if a := s.activeApp(); a != nil {
+	if a := s.activeApp(); a != nil && a.settingsTab == nil && a.utilityTab == nil {
 		a.fetchInBackground()
 		a.requestAmbientRefresh()
 		a.checkHostingPage(false)
@@ -235,7 +241,7 @@ func (s *shell) refreshActiveTab() {
 // refreshForegroundTab catches up the active tab before attaching its watch.
 // An in-flight snapshot may have read the repository before the switch back.
 func (s *shell) refreshForegroundTab() {
-	if a := s.activeApp(); a != nil {
+	if a := s.activeApp(); a != nil && a.settingsTab == nil && a.utilityTab == nil {
 		a.showCodeFiles()
 		if a.state == stateEmpty {
 			// A worktree added meanwhile has to restore its card's button,
@@ -355,7 +361,8 @@ func enclosingCheckout(path string) string {
 // isPicker reports whether a page is the picker: not reading a repository, and
 // not on its way to one.
 func (s *shell) isPicker(a *app) bool {
-	return a != nil && a.overview == nil && a.workbench == nil && a.state != stateReady && a.state != stateLoading
+	return a != nil && a.overview == nil && a.workbench == nil && a.settingsTab == nil && a.utilityTab == nil &&
+		a.state != stateReady && a.state != stateLoading
 }
 
 // claimOpen is the hook beginOpen calls first. It reports whether the window
@@ -586,7 +593,7 @@ func (s *shell) prepareTabsShutdown(tabs []*tab, run func()) {
 		return
 	}
 	candidate := tabs[0]
-	if candidate == nil || candidate.app == nil {
+	if candidate == nil || candidate.app == nil || candidate.app.settingsTab != nil {
 		s.prepareTabsShutdown(tabs[1:], run)
 		return
 	}
@@ -602,6 +609,13 @@ func (s *shell) prepareTabsShutdown(tabs []*tab, run func()) {
 // transfer queue closes off the UI thread; Main joins outstanding closes on exit.
 func (s *shell) shutdownApp(a *app) {
 	if a == nil {
+		return
+	}
+	if a.settingsTab != nil {
+		if t := s.tabOf(a); t != nil {
+			s.rememberSettingsTab(t)
+		}
+		s.shutdownSettingsTabApp(a)
 		return
 	}
 	a.stopWorkbench()
@@ -622,7 +636,7 @@ func (s *shell) closeTabFor(a *app) {
 // canClose reports whether closing a page would leave the window with a page:
 // the last picker stays, and a lone repository leaves a fresh picker behind.
 func (s *shell) canClose(t *tab) bool {
-	return len(s.tabs) > 1 || t.repository() || t.isOverview() || t.isWorkbench()
+	return len(s.tabs) > 1 || t.repository() || t.isOverview() || t.isWorkbench() || t.isSettings() || t.isUtility()
 }
 
 // closeTab closes a page. The last page is never dropped to nothing: a lone
@@ -652,7 +666,11 @@ func (s *shell) closeTabConfirmed(t *tab) {
 	if s.indexOf(t) < 0 {
 		return
 	}
-	if len(s.tabs) == 1 && !t.repository() && !t.isOverview() && !t.isWorkbench() {
+	if t.isSettings() {
+		s.closeSettingsTabConfirmed(t)
+		return
+	}
+	if len(s.tabs) == 1 && t.isHome() {
 		return
 	}
 	s.prepareTabsShutdown([]*tab{t}, func() {
@@ -662,6 +680,7 @@ func (s *shell) closeTabConfirmed(t *tab) {
 		}
 		if len(s.tabs) == 1 {
 			s.shutdownApp(t.app)
+			s.forgetSettingsSource(t)
 			s.tabs[0] = s.newTab("")
 			s.active = 0
 			s.pushSettings(s.tabs[0].app)
@@ -670,6 +689,7 @@ func (s *shell) closeTabConfirmed(t *tab) {
 			return
 		}
 		wasActive := s.activeTab()
+		s.forgetSettingsSource(t)
 		s.shutdownApp(t.app)
 		s.tabs = append(s.tabs[:i], s.tabs[i+1:]...)
 		s.reindex(wasActive)
@@ -703,6 +723,7 @@ func (s *shell) closeOthersConfirmed(t *tab) {
 		}
 	}
 	s.prepareTabsShutdown(closing, func() {
+		s.forgetSettingsSources(closing)
 		wasActive := s.activeTab()
 		targets := make(map[*tab]bool, len(closing))
 		for _, candidate := range closing {
@@ -754,6 +775,7 @@ func (s *shell) closeRightConfirmed(t *tab) {
 		}
 	}
 	s.prepareTabsShutdown(closing, func() {
+		s.forgetSettingsSources(closing)
 		wasActive := s.activeTab()
 		targets := make(map[*tab]bool, len(closing))
 		for _, candidate := range closing {
@@ -876,7 +898,7 @@ func (s *shell) notifyTabLimit(a *app) {
 		return
 	}
 	a.notify("error", "Tab limit reached",
-		trf("lazygitGo keeps up to %d repositories open at once. Close a tab before opening another.",
+		trf("ugitgo keeps up to %d repositories open at once. Close a tab before opening another.",
 			maxRepositoryTabs))
 	s.invalidate()
 }

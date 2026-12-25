@@ -59,7 +59,30 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 		}
 	}
 	click("Submodules")
-	click("Add submodule")
+	openAddForm := func() {
+		t.Helper()
+		var more ui.Rect
+		found := false
+		for _, info := range h.tester.AccessAll() {
+			if info.Name != "More actions" || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+				continue
+			}
+			if info.Bounds.Y < professionalHeaderHeight {
+				continue
+			}
+			if !found || info.Bounds.X < more.X {
+				more, found = info.Bounds, true
+			}
+		}
+		if !found {
+			t.Fatal("the submodule list has no More actions button")
+		}
+		h.tester.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
+		h.tester.Frame()
+		h.chooseMenuItem(t, "Add submodule")
+		h.refresh()
+	}
+	openAddForm()
 	checkSubmit(true)
 	const name, path = "shared-library", "vendor/library"
 	url := filepath.ToSlash(library)

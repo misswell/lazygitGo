@@ -1,24 +1,29 @@
 <p align="center">
-  <img src="docs/icon.png" width="96" alt="lazygitGo 图标">
+  <img src="docs/icon.png" width="96" alt="ugitgo 图标">
 </p>
 
-<h1 align="center">lazygitGo</h1>
+<h1 align="center">ugitgo</h1>
 
 <p align="center">
   <strong>极速、功能丰富的原生 Git 与 Jujutsu 客户端</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/FleetingEcho/lazygitGo/releases"><img alt="Release" src="https://img.shields.io/github/v/release/FleetingEcho/lazygitGo?display_name=tag&color=2f81f7"></a>
+  ugitgo 是基于上游 <a href="https://github.com/FleetingEcho/lazygitGo">FleetingEcho/lazygitGo</a> 的分支。
+  方案见 <a href="docs/professional-workflow-CN.md">专业版交互改造与验收方案</a>。
+</p>
+
+<p align="center">
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><img alt="ugitgo v0.1.0 阶段版 Release" src="https://img.shields.io/github/v/release/misswell/lazygitGo?display_name=tag&color=2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/FleetingEcho/lazygitGo/releases"><b>下载</b></a> ·
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><b>ugitgo v0.1.0 阶段版发布页</b></a> ·
   <a href="#安装">安装</a> ·
-  <a href="#lazygitgo-与-lazygit">与 Lazygit 的关系</a> ·
+  <a href="#ugitgo-与-lazygit">与 Lazygit 的关系</a> ·
   <a href="#功能">功能</a> ·
   <a href="#键盘优先">快捷键</a> ·
   <a href="docs/guide.md">指南（英文）</a> ·
@@ -26,26 +31,27 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo/demo.gif" alt="lazygitGo 使用演示">
+  <img src="docs/demo/demo.gif" alt="上游 lazygitGo 使用演示">
 </p>
+<p align="center"><sub>演示来自上游 lazygitGo。</sub></p>
 
-## lazygitGo 是什么？
+## ugitgo 是什么？
 
-Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端，在超大仓库上依然轻快、省内存：打开 Linux 内核（150 万个提交）macOS 上只要 25 ms，Windows 上约 120 ms，占用不到 100 MB。
+ugitgo 是 Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端，在超大仓库上依然轻快、省内存。上游 lazygitGo 在 macOS 上打开 Linux 内核（150 万个提交）只要 25 ms，Windows 上约 120 ms，占用不到 100 MB。
 
 提交图、按行暂存、在差异旁解决冲突、评审 PR，代码编辑器和终端都在同一个窗口里。
 
-## lazygitGo 与 Lazygit
+## ugitgo 与 Lazygit
 
-[Lazygit](https://github.com/jesseduffield/lazygit) 是一款很受欢迎的 Git 终端界面工具。**lazygitGo 是独立的桌面应用，它把 Lazygit 的代码当作 Go 库，用来执行很多 Git 操作。** 它不显示、也不套壳 Lazygit 的终端界面，你也不需要安装 Lazygit。
+[Lazygit](https://github.com/jesseduffield/lazygit) 是一款很受欢迎的 Git 终端界面工具。**ugitgo 是独立的桌面应用，它把 Lazygit 的代码当作 Go 库，用来执行很多 Git 操作。** 它不显示、也不套壳 Lazygit 的终端界面，你也不需要安装 Lazygit。
 
 ```text
-lazygitGo          窗口和你看到的所有功能
+ugitgo             窗口和你看到的所有功能
   ├─ Lazygit       编译进应用的 Go 库：暂存、改写历史、分支、储藏……
   └─ git           系统里安装的 Git，上面两者都调用它
 ```
 
-| 范围 | 来自 Lazygit | lazygitGo 自己实现 |
+| 范围 | 来自 Lazygit | ugitgo 自己实现 |
 | --- | --- | --- |
 | 改动与提交 | 暂存、取消暂存、丢弃、修订、fixup、revert | 状态读取、新建提交、差异视图和编辑器 |
 | 按行暂存 | 补丁的解析与改写 | 跨代码块选行、自定义补丁 |
@@ -79,7 +85,7 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 
 ## 为 AI 协作而生
 
-当 AI 写了你的一部分代码，Git 客户端就是你检查它、整理它、并在出错时收回它的地方。lazygitGo 没有内置模型，也不会把任何内容发给任何服务。
+当 AI 写了你的一部分代码，Git 客户端就是你检查它、整理它、并在出错时收回它的地方。ugitgo 没有内置模型，也不会把任何内容发给任何服务。
 
 | 钩子 | |
 | --- | --- |
@@ -91,7 +97,9 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 
 ## 性能
 
-在两台机器上用 Linux 内核仓库测试。预热一次后，在热缓存下运行 5 次，取中位数。
+> 以下性能数据与 Flit 基准来自上游 lazygitGo，按原样保留并标明归属。
+
+上游 lazygitGo 在两台机器上用 Linux 内核仓库测试。预热一次后，在热缓存下运行 5 次，取中位数。
 
 <details>
 <summary>测试环境（机器、版本、内核提交）</summary>
@@ -99,16 +107,16 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 | | macOS | Windows |
 | --- | --- | --- |
 | 机器 | MacBook，Apple M3 Pro（12 核、18 GB），macOS 27.2.1 | PC，AMD Ryzen 7 9800X3D（8 核、32 GB），Windows 11 |
-| lazygitGo | `2811a02c`；Flit 为 `6f896f34` 加上 `FLT3` 索引改动 | `bd6f4a4a`；内存表为 `584821ae`；Flit 为 `0aa002bc` |
+| 上游 lazygitGo | `2811a02c`；Flit 为 `6f896f34` 加上 `FLT3` 索引改动 | `bd6f4a4a`；内存表为 `584821ae`；Flit 为 `0aa002bc` |
 | Git、Go | 2.56.0、1.27.3 | 2.51.0、1.27.3 |
 | 内核提交 | `ce2a5e4ba8a6`（1,513,565 个提交、97,555 个已跟踪文件）；Flit 为 `19ccdec18fd3`（98,370 个已跟踪文件） | `204d9a62039b`（1,528,142 个提交、98,139 个已跟踪文件） |
 | commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
 
-两列除了系统不同，lazygitGo 版本和内核提交也不同，所以不能单纯当作系统之间的对比。
+两列除了系统不同，上游 lazygitGo 版本和内核提交也不同，所以不能单纯当作系统之间的对比。
 
 </details>
 
-**测的是什么。** 从向 lazygitGo 的仓库层请求数据，到数据解析完毕、可以显示的时间。其中大部分是 Git 自己的耗时，因为 lazygitGo 运行 `git` 命令并解析输出。窗口绘制的时间不在其中。
+**测的是什么。** 从向上游 lazygitGo 的仓库层请求数据，到数据解析完毕、可以显示的时间。其中大部分是 Git 自己的耗时，因为上游 lazygitGo 运行 `git` 命令并解析输出。窗口绘制的时间不在其中。
 
 | 步骤 | macOS | Windows |
 | --- | ---: | ---: |
@@ -123,7 +131,7 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 
 Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时，可能需要遍历整个提交历史。为减少等待，文件历史面板会先显示当前路径的记录，等后台查出旧名字后再更新列表。
 
-**内存。** 同一个仓库，在测试窗口里通过应用自己的页面操作，并使用应用自身的垃圾回收设置（`GOGC=50`）。*RAM* 即状态栏显示的数值：lazygitGo 进程自身占用的内存（Go 堆、栈和运行时）；它启动的 `git` 进程是独立的，不计入。
+**内存。** 同一个仓库，在测试窗口里通过应用自己的页面操作，并使用应用自身的垃圾回收设置（`GOGC=50`）。*RAM* 即状态栏显示的数值：上游 lazygitGo 进程自身占用的内存（Go 堆、栈和运行时）；它启动的 `git` 进程是独立的，不计入。
 
 | 步骤 | macOS | Windows |
 | --- | ---: | ---: |
@@ -140,7 +148,7 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ### Flit 代码搜索
 
-**Flit** 是 lazygitGo 内置的 Go 代码搜索引擎。普通文件用三元组索引筛选，大于 8 MiB 的文本按 1 MiB 分块搜索。普通文件的结果可以先显示，大文件命中随后合并。详见[Flit 是如何工作的](docs/flit-CN.md)。
+**Flit** 是上游 lazygitGo 内置的 Go 代码搜索引擎。普通文件用三元组索引筛选，大于 8 MiB 的文本按 1 MiB 分块搜索。普通文件的结果可以先显示，大文件命中随后合并。详见[Flit 是如何工作的](docs/flit-CN.md)。
 
 **Linux 内核工作区。**
 
@@ -192,15 +200,9 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 安装
 
-先安装 [Git](https://git-scm.com/)，再从[发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。
+首发 v0.1.0 阶段版见 [ugitgo v0.1.0 发布页](https://github.com/misswell/lazygitGo/releases/tag/v0.1.0)，该版本提供 macOS 通用 `.dmg`。请从发布页附件下载，并以发布页提供的附件与校验信息为准。
 
-| 系统 | 安装包 |
-| --- | --- |
-| macOS | `.dmg`：Apple 芯片选 `-arm64`，Intel 选 `-amd64`，不带后缀的两种都能用（体积约大一倍） |
-| Windows（AMD64、ARM64） | 安装程序 |
-| Linux（AMD64、ARM64） | `.deb`（`sudo apt install ./lazygitgo_*.deb`）或压缩包 |
-
-**macOS 首次打开。** 应用目前还没有经过 Apple 公证，macOS 可能提示无法验证或已损坏，实际并没有损坏。把它拖进“应用程序”后，到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次 `xattr -cr /Applications/lazygitGo.app`。自己编译的应用不会弹出提示，见[从源码构建](#从源码构建)。
+使用前请安装 [Git](https://git-scm.com/)。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。如需自行编译，见[从源码构建](#从源码构建)。
 
 然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，点击 **打开容器** 操作 Docker 或 Podman 里的仓库（[详情（英文）](docs/guide.md#repositories-in-containers)），或在首页点击 **克隆**。在 Windows 上，WSL 里的仓库用它的 `\\wsl.localhost\...` 路径像本地文件夹一样打开（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
 
@@ -243,7 +245,7 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 需要 Go **1.27.3** 和 Git。Linux 安装包依赖 GTK 3 与 AppIndicator。
 
 ```sh
-git clone https://github.com/FleetingEcho/lazygitGo.git
+git clone https://github.com/misswell/lazygitGo.git
 cd lazygitGo
 ```
 
@@ -270,5 +272,5 @@ Windows 无需安装 Make。把 `make` 换成 `.\make.cmd` 即可使用[全部 1
 
 <p align="center">
   <a href="LICENSE">MIT 许可证</a> · 基于 <a href="https://github.com/egoist/mygo">MyGo</a> 和 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 构建 ·
-  <a href="https://github.com/FleetingEcho/lazygitGo/issues">问题反馈</a>
+  <a href="https://github.com/misswell/lazygitGo/issues">问题反馈</a>
 </p>

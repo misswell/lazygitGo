@@ -56,7 +56,7 @@ func globalKeyCommands() []globalKeyCommand {
 		{"global/pane-previous", "panes/cycle-previous", "Move to the previous panel", "Shift+F6", ui.Shift, ui.KeyF6, false},
 		{"global/section-next", "workspace/next-section", "Go to the next section", "Alt+PageDown", ui.Alt, ui.KeyPageDown, false},
 		{"global/section-previous", "workspace/previous-section", "Go to the previous section", "Alt+PageUp", ui.Alt, ui.KeyPageUp, false},
-		{"global/quit", "app/quit", "Quit lazygitGo", "Ctrl+Q", ui.Ctrl, ui.KeyQ, false},
+		{"global/quit", "app/quit", "Quit ugitgo", "Ctrl+Q", ui.Ctrl, ui.KeyQ, false},
 		{"global/toggle-list-pane", "workspace/toggle-list-pane", "Collapse or expand the list pane", "Alt+B", ui.Alt, ui.KeyB, false},
 		{"global/toggle-sidebar", "workspace/toggle-sidebar", "Collapse or expand the workspace sidebar", "Alt+N", ui.Alt, ui.KeyN, false},
 		{"global/refresh", "repository/refresh", "Refresh the repository", "F5", 0, ui.KeyF5, false},

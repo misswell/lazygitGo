@@ -144,6 +144,38 @@ func TestWorkbenchGroupMembershipAndSelection(t *testing.T) {
 	}
 }
 
+// workbenchViewButton finds a view switch inside the Workbench header, so the
+// title bar's repository picker cannot shadow the "Repositories" entry.
+func workbenchViewButton(t *testing.T, tt *ui.Tester, label string) ui.Rect {
+	t.Helper()
+	header, ok := tt.Find("Workbench header")
+	if !ok {
+		t.Fatalf("Workbench header is missing: %q", tt.Texts())
+	}
+	const tolerance = float32(1.01)
+	for _, info := range tt.AccessAll() {
+		if info.Name != label || info.Role != ui.RoleButton {
+			continue
+		}
+		r := info.Bounds
+		if r.W <= 0 || r.H <= 0 {
+			continue
+		}
+		if r.X >= header.X-tolerance && r.Y >= header.Y-tolerance &&
+			r.X+r.W <= header.X+header.W+tolerance && r.Y+r.H <= header.Y+header.H+tolerance {
+			return r
+		}
+	}
+	t.Fatalf("Workbench header has no %q view switch: %q", label, tt.Texts())
+	return ui.Rect{}
+}
+
+func clickWorkbenchView(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r := workbenchViewButton(t, tt, label)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+}
+
 func TestWorkbenchHeaderStaysPutAcrossViews(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	s.showWorkbench()
@@ -164,9 +196,7 @@ func TestWorkbenchHeaderStaysPutAcrossViews(t *testing.T) {
 			before[label] = bounds(label)
 		}
 		for _, view := range []string{"Timeline", "Repositories"} {
-			if err := tt.Click(view); err != nil {
-				t.Fatal(err)
-			}
+			clickWorkbenchView(t, tt, view)
 			tt.Frame()
 			if (s.activeApp().overview != nil) != (view == "Timeline") {
 				t.Fatalf("did not switch to %s", view)
@@ -188,20 +218,14 @@ func TestWorkbenchViewSwitchNamesOnlyTheShownView(t *testing.T) {
 	tt.Frame()
 	width := func(label string) float32 {
 		t.Helper()
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("missing %q", label)
-		}
-		return r.W
+		return workbenchViewButton(t, tt, label).W
 	}
 	// The shown view carries its name, so it is wider than the other, which is
 	// its icon alone.
 	if width("Repositories") <= width("Timeline")+20 {
 		t.Fatalf("Repositories is shown but not named: %v against %v", width("Repositories"), width("Timeline"))
 	}
-	if err := tt.Click("Timeline"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkbenchView(t, tt, "Timeline")
 	for range 30 {
 		tt.Frame()
 	}

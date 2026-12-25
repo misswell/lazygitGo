@@ -17,6 +17,18 @@ type commitFilterOrderSession struct {
 	filters chan repository.CommitFilter
 }
 
+func openHistoryCommitFilter(t *testing.T, h *harness) {
+	t.Helper()
+	chooseHistoryMoreAction(t, h, "Filter commits")
+}
+
+func clearHistoryCommitFilter(t *testing.T, h *harness) {
+	t.Helper()
+	openHistoryMoreMenu(t, h)
+	h.requireMenuLabels(t, "Clear all filters")
+	h.chooseMenuItem(t, "Clear all filters")
+}
+
 func (s commitFilterOrderSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
 	s.filters <- filter
 	commits := traceHistory()
@@ -178,24 +190,65 @@ func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {
 	}
 }
 
-// Long branch names belong below the title rather than competing with its
-// count and compact controls for room on the first line.
+// History's compact header keeps a long branch in one bounded toolbar control
+// instead of wrapping the filter into a second header line.
 func TestHistoryFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.historyFilter.applied = repository.CommitFilter{Branch: "feature/example-branch"}
-	tt := ui.NewTester(a.historyListHeader, 420, 100)
+	tt := ui.NewTester(a.historyListHeader, 420, 120)
 	t.Cleanup(tt.Close)
-	tt.Frame()
-	title, found := tt.Find("Commits")
-	if !found {
-		t.Fatal("the commit-list title is missing")
+	for range 4 {
+		tt.Frame()
 	}
-	branch, found := tt.Find("feature/example-branch")
+	branch, found := tt.AccessNamed("feature/example-branch")
 	if !found {
-		t.Fatal("the branch filter is missing")
+		t.Fatalf("the branch filter is missing: %q", tt.Texts())
 	}
-	if branch.Y < title.Y+title.H {
-		t.Fatalf("the branch begins at y=%.0f, within the title row ending at y=%.0f", branch.Y, title.Y+title.H)
+	if branch.Role != ui.RoleButton && branch.Role != ui.RoleMenuButton && branch.Role != ui.RolePopUpButton {
+		t.Fatalf("the branch filter has role %v, want a button", branch.Role)
+	}
+	search, ok := tt.AccessNamed("Search commits")
+	if !ok {
+		t.Fatalf("the toolbar lost its search field: %q", tt.Texts())
+	}
+	more, ok := tt.AccessNamed(tr("More history actions"))
+	if !ok {
+		t.Fatalf("the toolbar lost its More control: %q", tt.Texts())
+	}
+	var toolbar ui.Rect
+	toolbarFound := false
+	for _, info := range tt.AccessAll() {
+		if info.Role != ui.RoleToolbar || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			continue
+		}
+		toolbar, toolbarFound = info.Bounds, true
+		break
+	}
+	if !toolbarFound || toolbar.H < historyToolbarHeight-0.5 || toolbar.H > historyToolbarHeight+0.5 {
+		t.Fatalf("the History toolbar = %+v, want height %.0f", toolbar, historyToolbarHeight)
+	}
+	for name, bounds := range map[string]ui.Rect{
+		"the branch filter": branch.Bounds,
+		"the search field":  search.Bounds,
+		"More":              more.Bounds,
+	} {
+		if bounds.X < toolbar.X-0.5 || bounds.X+bounds.W > toolbar.X+toolbar.W+0.5 ||
+			bounds.Y < toolbar.Y-0.5 || bounds.Y+bounds.H > toolbar.Y+toolbar.H+0.5 {
+			t.Fatalf("%s overflows the %.0f-DIP History toolbar: %+v", name, historyToolbarHeight, bounds)
+		}
+	}
+	if branch.Bounds.W > toolbar.W*0.2+1 {
+		t.Fatalf("a long branch consumed %.1f of a %.1f-DIP toolbar", branch.Bounds.W, toolbar.W)
+	}
+	if branch.Bounds.X+branch.Bounds.W > search.Bounds.X+0.5 ||
+		branch.Bounds.Y >= search.Bounds.Y+search.Bounds.H || search.Bounds.Y >= branch.Bounds.Y+branch.Bounds.H {
+		t.Fatalf("branch %+v and search %+v did not share one bounded toolbar row", branch.Bounds, search.Bounds)
+	}
+	if branch.Bounds.Y >= more.Bounds.Y+more.Bounds.H || more.Bounds.Y >= branch.Bounds.Y+branch.Bounds.H {
+		t.Fatalf("branch %+v and More %+v did not share the toolbar row", branch.Bounds, more.Bounds)
+	}
+	if search.Bounds.W < 89.5 {
+		t.Fatalf("the search field shrank to %.1f DIP beside the branch filter", search.Bounds.W)
 	}
 }
 
@@ -203,9 +256,7 @@ func TestHistoryFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 func TestHistoryFilterFindsACommitByHash(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
 		t.Fatalf("focus the message or hash search: %v", err)
@@ -316,9 +367,7 @@ func TestAClearedFilterStaysCleared(t *testing.T) {
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
-	if err := h.tester.Click("Clear all filters"); err != nil {
-		t.Fatalf("clear the filter: %v", err)
-	}
+	clearHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	h.settle(t)
 	if h.app.historyFilter.narrows() {
@@ -332,36 +381,33 @@ func TestAClearedFilterStaysCleared(t *testing.T) {
 	}
 }
 
-// The filter button takes the accent while a filter narrows the list and
-// gives it back when the list is whole, so the reason a list is short sits
-// on screen and not behind a click.
+// The More control takes the accent while a filter narrows the list and gives
+// it back when the list is whole, so the reason a list is short stays visible
+// above the commits.
 func TestTheFilterButtonTakesTheAccentWhileFiltered(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
-	// Park the pointer on the window's corner before every ink read: a
-	// click leaves it where the clear button was, and the button that moves
-	// into that seat would sample as hovered.
+	// Park the pointer on the window's corner before every ink read so a
+	// previous click's hover state cannot affect the sampled control.
 	h.tester.MoveTo(ui.Point{X: 2, Y: 2})
-	narrowed := buttonInk(t, h.tester, "Filter commits", 0.5, 0.5)
-	narrowedFill := buttonInk(t, h.tester, "Filter commits", 0.25, 0.25)
+	narrowed := buttonInk(t, h.tester, "More history actions", 0.5, 0.5)
+	narrowedFill := buttonInk(t, h.tester, "More history actions", 0.25, 0.25)
 
-	if err := h.tester.Click("Clear all filters"); err != nil {
-		t.Fatalf("clear the filter: %v", err)
-	}
+	clearHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	h.settle(t)
 	h.tester.MoveTo(ui.Point{X: 2, Y: 2})
-	whole := buttonInk(t, h.tester, "Filter commits", 0.5, 0.5)
-	wholeFill := buttonInk(t, h.tester, "Filter commits", 0.25, 0.25)
+	whole := buttonInk(t, h.tester, "More history actions", 0.5, 0.5)
+	wholeFill := buttonInk(t, h.tester, "More history actions", 0.25, 0.25)
 
 	if narrowed == whole {
-		t.Fatalf("the filter button's glyph draws the same ink (%v) with and without a filter", narrowed)
+		t.Fatalf("the More control's label draws the same ink (%v) with and without a filter", narrowed)
 	}
 	if narrowedFill == wholeFill {
-		t.Fatalf("the filter button's face draws the same ink (%v) with and without a filter", narrowedFill)
+		t.Fatalf("the More control's face draws the same ink (%v) with and without a filter", narrowedFill)
 	}
 }
 
@@ -388,9 +434,7 @@ func buttonInk(t *testing.T, tt *ui.Tester, label string, fx, fy float32) color.
 func TestCommitFilterAuthorListScrolls(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.settle(t)
 
 	// Stand in for a long history: the modal reads the repository's authors
@@ -431,19 +475,14 @@ func TestCommitFilterAuthorListScrolls(t *testing.T) {
 	}
 }
 
-// The list header carries a small clear button beside the filter whenever a
-// filter narrows the list, so every field can be dropped without reopening
-// the modal. The branch the list opens on is a filter like any other, so the
-// button is there from the start to drop that default with the rest.
+// History's More menu can drop every applied filter, including the branch the
+// list opens on, without reopening the filter modal.
 func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if !h.tester.HasText("Clear all filters") {
-		t.Fatalf("the header has no clear button beside the default filter: %q", h.texts())
-	}
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryMoreMenu(t, h)
+	h.requireMenuLabels(t, "Clear all filters", "Filter commits")
+	h.chooseMenuItem(t, "Filter commits")
 	h.tester.Frame()
 	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
 		t.Fatalf("focus the message search: %v", err)
@@ -459,19 +498,14 @@ func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) == 1
 	})
 	h.tester.Frame()
-	if !h.tester.HasText("Clear all filters") {
-		t.Fatalf("the header has no clear button while filtered: %q", h.texts())
-	}
-	if err := h.tester.Click("Clear all filters"); err != nil {
-		t.Fatalf("clear the filter from the header: %v", err)
-	}
+	clearHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	h.settle(t)
 	if h.app.historyFilter.narrows() {
-		t.Fatalf("the header clear left the filter applied: %#v", h.app.historyFilter.applied)
+		t.Fatalf("the More menu clear left the filter applied: %#v", h.app.historyFilter.applied)
 	}
 	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("the header clear did not restore every commit: %q", h.texts())
+		t.Fatalf("the More menu clear did not restore every commit: %q", h.texts())
 	}
 }
 
@@ -480,9 +514,7 @@ func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 func TestHistoryFilterBranchCardHoldsBothRefs(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	for _, want := range []string{"Show", "Without", "Hide merge commits"} {
 		if !h.tester.HasText(want) {
@@ -513,9 +545,7 @@ func TestHistoryFilterBranchCardHoldsBothRefs(t *testing.T) {
 func TestHistoryFilterFooterNamesItsButtons(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	for _, want := range []string{"Saved filters", "Clear all", "Apply"} {
 		if !h.tester.HasText(want) {
@@ -538,15 +568,13 @@ func TestHistoryFilterFooterNamesItsButtons(t *testing.T) {
 	}
 }
 
-// The History list's filter icon opens a modal that narrows the list through
-// Git. The list opens on the branch checked out, and the Graph keeps its own
-// filter while History is narrowed.
+// History's More menu opens a modal that narrows the list through Git. The
+// list opens on the branch checked out, and the Graph keeps its own filter
+// while History is narrowed.
 func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	for _, want := range []string{"Filter commits", "Message or hash", "Author or co-author", "Show", "Filter by branch"} {
 		if !slices.Contains(h.texts(), want) {
@@ -591,9 +619,7 @@ func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 
 	// Clear puts every commit back, still from the same filter modal.
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("reopen the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	if err := h.tester.Click("Clear filters"); err != nil {
 		t.Fatalf("clear the filter: %v", err)
@@ -691,9 +717,7 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 
 	// Narrow History to one commit.
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the History filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
 		t.Fatalf("focus the message search: %v", err)
@@ -906,9 +930,7 @@ func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
 func TestHistoryFilterOffersWalkSymmetricAndRawRevisions(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
+	openHistoryCommitFilter(t, h)
 	h.tester.Frame()
 	for _, want := range []string{"Walk", "All", "First parent", "Ancestry path", "Merges only", "Only on one side", "Advanced: raw git revisions"} {
 		if !h.tester.HasText(want) {

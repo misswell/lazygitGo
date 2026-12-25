@@ -200,15 +200,50 @@ func TestBranchPageBeforeTheFirstCommitIsEmpty(t *testing.T) {
 	}
 }
 
-// Push with nowhere to push to asks for the remote instead of failing.
+// checkProfessionalNoRemoteHeader asserts the professional toolbar's no-remote
+// entries are reachable: the Fetch entry is shown disabled as Check for updates,
+// Update and its options are disabled, and Publish repository stays enabled.
+func checkProfessionalNoRemoteHeader(t *testing.T, h *harness) {
+	t.Helper()
+	for _, control := range []struct {
+		label    string
+		disabled bool
+	}{
+		{"Check for updates", true},
+		{"Update", true},
+		{"Pull options", true},
+		{"Publish repository", false},
+	} {
+		info, ok := professionalControlInfo(h.tester, control.label)
+		if !ok || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			t.Fatalf("%s is not reachable without a remote: found=%v info=%+v", control.label, ok, info)
+		}
+		if info.Disabled != control.disabled {
+			t.Fatalf("%s disabled=%v, want %v", control.label, info.Disabled, control.disabled)
+		}
+	}
+	for _, removed := range []string{"Fetch", "Push"} {
+		if _, ok := professionalControlInfo(h.tester, removed); ok {
+			t.Errorf("the no-remote professional header still shows %q", removed)
+		}
+	}
+}
+
+// Push with nowhere to push to offers Publish repository, which opens the
+// remote configuration, while the Fetch and Update entries stay disabled.
 func TestPushWithoutARemoteAsksForOne(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
+	h.app.setWorkspaceTab(sectionChanges)
 	h.app.snapshot.Remotes = nil
 	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}}
+	h.app.repositoryDetailsLoading = false
 	h.refresh()
-	if err := h.tester.Click("Push"); err != nil {
-		t.Fatal(err)
+	if !h.app.professionalShellActive() {
+		t.Fatal("the no-remote push test must exercise the professional shell")
 	}
+	checkProfessionalNoRemoteHeader(t, h)
+	clickProfessionalButton(t, h.tester, "Publish repository")
+	h.refresh()
 	if !h.app.showRemoteForm || h.app.confirm != nil {
 		t.Fatalf("form %v, confirmation %+v", h.app.showRemoteForm, h.app.confirm)
 	}
@@ -336,20 +371,25 @@ func TestARunningFetchCanBeCancelled(t *testing.T) {
 	}
 }
 
-// With no remote, Fetch stands out and asks for one instead of being dead.
+// With no remote, the professional Fetch entry stays visible and disabled,
+// while Publish repository opens the remote configuration without fetching.
 func TestFetchWithoutARemoteAsksForOne(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
+	h.app.setWorkspaceTab(sectionChanges)
 	h.app.snapshot.Remotes = nil
 	h.app.snapshotSeq++
+	h.app.repositoryDetailsLoading = false
 	h.refresh()
 	if path := os.Getenv("FETCH_SHOT"); path != "" {
 		f, _ := os.Create(path)
 		png.Encode(f, h.tester.Image())
 		f.Close()
 	}
-	if err := h.tester.Click("Fetch"); err != nil {
-		t.Fatal(err)
+	if !h.app.professionalShellActive() {
+		t.Fatal("the no-remote fetch test must exercise the professional shell")
 	}
+	checkProfessionalNoRemoteHeader(t, h)
+	clickProfessionalButton(t, h.tester, "Publish repository")
 	h.refresh()
 	if !h.app.showRemoteForm || calls.has("fetch") {
 		t.Fatalf("form %v, fetched %v", h.app.showRemoteForm, calls.has("fetch"))

@@ -144,6 +144,13 @@ type appSettings struct {
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`
+	// ClassicLayout restores the original sidebar, header, animations, home
+	// page, Git index and side-by-side diff workflow. It is off by default;
+	// the professional layout stays the default.
+	ClassicLayout bool `json:"classicLayout,omitempty"`
+	// classicLayoutApplied is the layout mode the current caches were built
+	// for. It is runtime state and never stored.
+	classicLayoutApplied bool
 	// GraphAllBranches opens the Graph on every branch rather than the one
 	// checked out. History always follows the branch checked out.
 	GraphAllBranches bool `json:"graphAllBranches,omitempty"`
@@ -525,8 +532,9 @@ type managedLanguageServerSettings struct {
 const settingsFile = "settings.json"
 
 // defaultTheme is the palette a fresh install starts on and the fallback for
-// a stored name no theme answers to.
-const defaultTheme = "Fleeting Dark"
+// a stored name no theme answers to. UGit Dark matches the measured UGit 5.56
+// workspace: flat #242424 panels, #393939 hairlines and #3085fa selection.
+const defaultTheme = "UGit Dark"
 
 const defaultHomeBackgroundOpacity = 0.24
 
@@ -607,7 +615,7 @@ func defaultSettings() appSettings {
 		RestoreTabs:                   true,
 		RestoreWorkspace:              true,
 		ResumeConfigured:              true,
-		OpenRepositoriesOnOverview:    true,
+		OpenRepositoriesOnOverview:    false,
 		OverviewStartConfigured:       true,
 		OverviewPlacementMigrated:     true,
 		TerminalDock:                  terminalDockBottom,
@@ -780,9 +788,9 @@ func normalizeSettings(s appSettings) appSettings {
 		s.ResumeConfigured = true
 	}
 	if !s.OverviewStartConfigured {
-		// Legacy files had no Overview preference. Keep their existing landing
-		// page while writing an explicit migration marker on the next save.
-		s.OpenRepositoriesOnOverview = false
+		// Older files without the marker did not choose Overview. The new
+		// default is the Workspace browser; an explicitly persisted true is
+		// left untouched so an old Overview choice still wins.
 		s.OverviewStartConfigured = true
 	}
 	if !s.OverviewPlacementMigrated {
@@ -795,8 +803,6 @@ func normalizeSettings(s appSettings) appSettings {
 			s.SectionOrder = append([]string{"overview"}, slices.DeleteFunc(slices.Clone(s.SectionOrder),
 				func(id string) bool { return id == "overview" })...)
 		}
-		// Existing profiles also land on Overview, once; they can change it back.
-		s.OpenRepositoriesOnOverview = true
 		s.OverviewPlacementMigrated = true
 	}
 	if !s.PullRequestsPlacementMigrated {
@@ -1099,6 +1105,7 @@ func (a *app) loadSettings() {
 		return
 	}
 	a.settings = normalizeSettings(loadAppSettings(dir))
+	a.settings.classicLayoutApplied = a.settings.ClassicLayout
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
@@ -1129,6 +1136,7 @@ func (a *app) saveSettings() {
 // applySettingsChange mirrors the toggles a settings change carries into the
 // running app and stores the new file.
 func (a *app) applySettingsChange() {
+	a.syncClassicLayout()
 	repository.SetSafetyLevel(a.settings.safetyLevel())
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
@@ -1155,6 +1163,19 @@ func (a *app) applySettingsChange() {
 	refreshTrayMenu()
 	a.applyDiffOptions()
 	a.saveSettings()
+}
+
+// syncClassicLayout drops rows, file tree and diff caches when the layout mode
+// changes so the next frame rebuilds the Git index or independent pending view.
+func (a *app) syncClassicLayout() {
+	if a.settings.classicLayoutApplied == a.settings.ClassicLayout {
+		return
+	}
+	a.settings.classicLayoutApplied = a.settings.ClassicLayout
+	a.changeRowsMemo = changeRowsMemo{}
+	a.fileTreeRowsMemo = nil
+	a.professionalPending.rowsSynchronized = false
+	a.resetFileDiff()
 }
 
 // themeChoice is one entry of the theme menu: the name the settings store,
@@ -1188,6 +1209,7 @@ var themeNames = []string{
 	"GitHub Dark",
 	"GitHub Dark Dimmed",
 	"GitHub Dark Colorblind",
+	"UGit Dark",
 	"Dark Modern",
 	"High Contrast",
 	"One Dark",
@@ -1239,6 +1261,19 @@ var retiredLightThemes = map[string]string{
 
 var themeChoices = map[string]themeChoice{
 	"System": {build: systemLightTheme},
+	// UGit Dark follows the UGit 5.56 dark workspace measured for the parity
+	// shell: #242424 page, #2b2b2b panels, #393939 hairlines, #ccc text and
+	// #3085fa blue. Light and custom themes keep their own palettes.
+	"UGit Dark": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#242424", surface: "#2b2b2b", surfaceHover: "#303030",
+			surfacePressed: "#3c3c3c", border: "#393939", text: "#cccccc",
+			textMuted: "#a0a0a0", accent: "#3085fa", accentHover: "#4a93fb",
+			accentPressed: "#2075eb", accentText: "#ffffff", danger: "#f14c4c",
+			warning: "#e5c07b", success: "#89d185",
+			selection: style.RGBA(48, 133, 250, 0.32), focus: style.RGBA(48, 133, 250, 0.72),
+		})
+	}},
 	// Fleeting Dark and Fleeting Night follow the Fleeting theme for Zed: a cool
 	// blue-slate page with a blue accent, and a Dracula-like page with a soft violet accent.
 	"Fleeting Dark": {build: func() *ui.Theme {
