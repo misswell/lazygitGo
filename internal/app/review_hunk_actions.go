@@ -19,12 +19,6 @@ func (a *app) reviewHunkActionsAvailable(state *editor.DiffState) bool {
 		!a.canMutateGitWorkspace() || a.actionBusy || a.session == nil {
 		return false
 	}
-	// Selection mode already shows the hunk actions above the diff. The
-	// floating bar repeats them over the first change, where it can cover the
-	// line-number gutter of a narrow split pane and take the click.
-	if a.hunkMode || a.lineSelectMode {
-		return false
-	}
 	if state != a.diffState {
 		// The editor's own viewer, once it has been made again from the file:
 		// its changes are the unstaged ones.
@@ -38,6 +32,10 @@ func (a *app) reviewHunkActionsAvailable(state *editor.DiffState) bool {
 // them when the pointer is over it.
 func (a *app) reviewHunkActions(bar ui.Element, act *editor.DiffHunkActions) {
 	index := act.Index
+	// The bar floats over the code and can reach a narrow split pane's
+	// line-number gutter. Let the empty space around its buttons pass clicks
+	// through to the editor while the buttons themselves keep their input.
+	bar.PassThrough(true)
 	bar.Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center))
 	// Which change this is, on the change itself: the toolbar's count says
 	// which one the caret is in, and this one is under the pointer.

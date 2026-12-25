@@ -49,3 +49,19 @@
 首发标签定为 `v0.1.0`。本地元数据使用 `ugitgo`、`0.1.0` 和 `dev.misswell.ugitgo`。发布页指向本项目 fork，自动安装更新保持关闭，直到配置独立更新签名。旧应用的数据只做一次非覆盖迁移，不读取或删除旧钥匙串服务中的凭据。新应用登录需重新授权。
 
 第 9 轮 MyGo vet 通过。第 10 轮数据目录与翻译测试通过，正式源码因检查更新调用了不存在的方法而未通过编译。第 11 轮已修复并重新编译，筛选的版本、命令、更新、钥匙串及迁移等用例中 22 项通过，3 项语言服务安装用例因架构或外部下载条件跳过。详见同期逐页对照记录。仍有失败用例和合并阻断，不得将这批记录当作正式包的验证结果。
+
+## 五、v0.1.1 回归清单
+
+v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项失败，GitHub 未创建 CI 运行记录。以下项目在后续版本中继续核验。发布时按实际提交报告本地全量测试、远端 CI 和两个公证结果。
+
+| 触发条件 | 预期行为及测试 | 需要在实际应用核对 |
+| --- | --- | --- |
+| 从变更列表放弃在编辑器中新建的文件 | 会话正确提供 Diff，编辑器关闭并刷新目录树。TestChangesDiscardOfEditorCreatedFileClosesTabAndRefreshesTree | 仅在隔离仓库确认新文件和其他编辑互不影响 |
+| 窄分栏中点击行号和浮动操作条 | 点击空隙可多选，放弃块需先确认且只操作目标工作树块。TestClickingLineNumbersAutomaticallyEntersMultipleSelection、TestDiscardHunkConfirmsThenReversesOnlyTheWorktreeHunk | 窄窗、高分屏下复查命中区域及取消 |
+| 在提交框内嵌按钮处向下移动 | 下方提交行可达，概览、历史向上导航不被改变。TestEveryRegionOfEveryPageIsReachableWithTheArrows、TestKeyboardUpClimbsFromTheOverviewCards、TestKeyboardCommitPageRowsOfButtons | 键盘按焦点顺序走完变更页 |
+| 在窄栏行评论中切换 Markdown 与富文本 | 标签能点击，编辑区下一帧可输入。TestLineCommentChangesEditorAtOnce | 有权限的托管服务中复查草稿与图片上传 |
+| 读取系统内存或停止背景场景 | 触页增加的占用可见，背景停用后画面与静止基准一致。TestDarwinFootprintIsRead、TestBackdropScenesDrawAndRest、TestBackdropStaysOutOfLightThemes | 核对实时状态读数、窗口切换、深浅主题 |
+| 从历史或变更页按 ⌘B，筛选后检出、合并或取消 | 分支行可访问，工作树占用时禁止切换。Esc 返回原页，合并需经确认。TestParityBranchSwitch 系列、TestUGitWorkspaceAndBranchShortcuts | 复查原生快捷键、焦点恢复及分支切换 |
+| 专业布局打开变更或改变主题 | 1864 × 1050 整窗内待提交标题约 y470，UGit Dark 已选行背景 #3c3c3c，手动分隔条与其他主题不受影响。TestParityProfessionalChanges 系列 | 检查高分屏和小窗口下的颜色及可读性 |
+
+第 35 轮编译、MyGo vet 和 22 项专项验收通过，覆盖分支搜索、快捷键、完整框架的分栏坐标与颜色、共享样式和翻译。第 30 轮的内存及背景三项检查各执行三次，均通过。最终全量结果和签名包检查另随版本记录。

@@ -329,6 +329,7 @@ func (a *app) bodyView(topInset float32) {
 	a.absorbModal()
 	a.commitDescriptionModal()
 	a.authorCardModal(false)
+	a.professionalBranchSwitchModal()
 	a.confirmModal()
 	a.sshHostKeyModal()
 	// Last of the dialogs: the switch that raises it sits in Settings and in

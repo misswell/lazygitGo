@@ -584,6 +584,9 @@ type app struct {
 	professional          professionalShellState
 	professionalPending   professionalPendingState
 	professionalWorkspace professionalWorkspaceState
+	// professionalBranchSwitch is the professional layout's branch switcher
+	// overlay, shared by the header button and Cmd+B.
+	professionalBranchSwitch professionalBranchSwitchState
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool

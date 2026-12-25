@@ -121,7 +121,7 @@ func (a *app) professionalContentView() {
 func (a *app) professionalAuxPanelView(section int) {
 	switch section {
 	case sectionBranches:
-		a.branchListView()
+		a.professionalAuxBranchesPane()
 	case sectionTags:
 		a.tagListPane()
 	case sectionSubmodules:
@@ -474,7 +474,9 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
-	button.PopoverMenuButton(safeEvent(a.professionalBranchMenu))
+	button.HasPopup(ui.PopupDialog).
+		Expanded(liveBool(func() bool { return a.professionalBranchSwitch.open })).
+		OnClick(handler(a.openProfessionalBranchSwitch))
 	keepStopArrows(button)
 	button.Children(func() {
 		ui.Icon(branchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))

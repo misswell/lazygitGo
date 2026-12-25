@@ -29,23 +29,77 @@ func TestUGitWorkspaceAndBranchShortcuts(t *testing.T) {
 	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyB)
 	h.refresh()
-	if a.workspaceTab != sectionBranches {
-		t.Fatalf("Cmd+B opened %d, want the branch list", a.workspaceTab)
+	if !a.professionalBranchSwitch.open {
+		t.Fatal("Cmd+B did not open the professional branch switcher")
+	}
+	if a.workspaceTab != sectionStash {
+		t.Fatalf("Cmd+B changed the page to %d, want Stash", a.workspaceTab)
+	}
+	if !h.tester.Focused("Search branches") {
+		t.Fatalf("Cmd+B left focus away from the branch search: %q", h.tester.Texts())
+	}
+	if _, ok := h.tester.AccessByRole(ui.RoleDialog, "Switch branch"); !ok {
+		t.Fatal("Cmd+B did not render the branch switch dialog")
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if a.professionalBranchSwitch.open {
+		t.Fatal("Escape did not close the branch switcher")
+	}
+	if a.workspaceTab != sectionStash {
+		t.Fatalf("closing the branch switcher changed the page to %d", a.workspaceTab)
 	}
 
+	// The side-rail branch page is separate from Cmd+B and still supports the
+	// existing rename command.
+	if err := h.tester.Click("Branches"); err != nil {
+		t.Fatalf("open the side-rail branch page: %v", err)
+	}
+	h.refresh()
+	h.settle(t)
+	if a.workspaceTab != sectionStash || !a.professionalAuxShown() ||
+		a.professional.auxPanel != professionalAuxBranches {
+		t.Fatalf("side-rail branch page: page=%d shown=%v panel=%d",
+			a.workspaceTab, a.professionalAuxShown(), a.professional.auxPanel)
+	}
+	if _, ok := a.branchAt(a.selectedBranchRow); !ok {
+		t.Fatalf("the side-rail branch page did not choose a branch: row=%d", a.selectedBranchRow)
+	}
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyR)
 	h.refresh()
+	h.settle(t)
 	if !a.showRenameForm || a.renameBranch == "" {
-		t.Fatal("Cmd+Shift+R did not use the existing branch rename command")
+		t.Fatal("Cmd+Shift+R did not use the existing branch rename command from the side rail")
 	}
-	a.showRenameForm = false
-	h.refresh()
+	h.clickButton(t, "Cancel")
+	if a.showRenameForm {
+		t.Fatal("Cancel did not close the branch rename form")
+	}
 
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyB)
 	h.refresh()
 	if a.workspaceTab != sectionCompare {
 		t.Fatalf("Cmd+Shift+B opened %d, want Compare refs", a.workspaceTab)
 	}
+
+	t.Run("classic layout", func(t *testing.T) {
+		h := menuTestApp(t)
+		a := h.app
+		useClassicRegressionLayout(t, a)
+		a.setWorkspaceTab(sectionStash)
+		h.refresh()
+		h.settle(t)
+
+		h.tester.Key(ui.Cmd, ui.KeyB)
+		h.refresh()
+		h.settle(t)
+		if a.workspaceTab != sectionBranches {
+			t.Fatalf("classic Cmd+B opened %d, want the branch list", a.workspaceTab)
+		}
+		if a.professionalBranchSwitch.open {
+			t.Fatal("classic Cmd+B opened the professional branch switcher")
+		}
+	})
 }
 
 func TestUGitGlobalSearchShortcutFocusesThePalette(t *testing.T) {

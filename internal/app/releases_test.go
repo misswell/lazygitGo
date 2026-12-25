@@ -14,6 +14,7 @@ import (
 )
 
 func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
+	const fork = "https://github.com/misswell/lazygitGo"
 	data, err := os.ReadFile("../../mygo.json")
 	if err != nil {
 		t.Fatal(err)
@@ -43,17 +44,29 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	if config.Identifier != "dev.misswell.ugitgo" {
 		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
 	}
-	if config.Version != "0.1.0" {
-		t.Errorf("version = %q, want 0.1.0", config.Version)
+	if config.Version != "0.1.1" {
+		t.Errorf("version = %q, want 0.1.1", config.Version)
 	}
 	if len(config.Updates) != 0 {
 		t.Errorf("updates = %s; automatic installation must stay disabled until an independent key is configured", config.Updates)
 	}
-	const fork = "https://github.com/misswell/lazygitGo"
 	if projectRepositoryURL != fork ||
 		latestReleaseAPI != "https://api.github.com/repos/misswell/lazygitGo/releases/latest" ||
 		releasesWebBase != fork+"/releases" {
 		t.Fatalf("release endpoints = %q, %q, %q; want only the fork", projectRepositoryURL, latestReleaseAPI, releasesWebBase)
+	}
+	packageData, err := os.ReadFile("../../package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packageConfig struct {
+		Homepage string `json:"homepage"`
+	}
+	if err := json.Unmarshal(packageData, &packageConfig); err != nil {
+		t.Fatal(err)
+	}
+	if packageConfig.Homepage != fork {
+		t.Errorf("package homepage = %q, want %q", packageConfig.Homepage, fork)
 	}
 }
 
@@ -142,7 +155,7 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
 	}
-	if appVersionFallback != "0.1.0" {
-		t.Fatalf("fallback version = %q, want 0.1.0", appVersionFallback)
+	if appVersionFallback != "0.1.1" {
+		t.Fatalf("fallback version = %q, want 0.1.1", appVersionFallback)
 	}
 }

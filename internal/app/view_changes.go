@@ -741,20 +741,20 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 // is only there while files are conflicted.
 func (a *app) mergeSectionView(sections changeSections, fill bool) {
 	if sections.mergeBase >= 0 {
-		a.changeSectionView("Merge Changes", conflictIcon, &a.mergeList, a.mergeExpanded, changeSectionMerge, fill)
+		a.changeSectionView("Merge Changes", conflictIcon, &a.mergeList, a.mergeExpanded, changeSectionMerge, fill, nil)
 	}
 }
 
 // stagedSectionView is the staged changes section, which always shows its
 // header even with no file.
 func (a *app) stagedSectionView(fill bool) {
-	a.changeSectionView("Staged Changes", nil, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill)
+	a.changeSectionView("Staged Changes", nil, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill, nil)
 }
 
 // changesSectionView is the changes section, which always shows its header
 // even with no file.
 func (a *app) changesSectionView(fill bool) {
-	a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, fill)
+	a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, fill, nil)
 }
 
 // changeHeaderHeight is the room a section header takes: its title, badge and
@@ -868,11 +868,19 @@ func sectionSelection(selected, base, count int) int {
 	return selected - base
 }
 
+// changeSectionSelection overrides a section list's selected-row colors while
+// active says so. Classic and history lists pass nil and keep the theme accent.
+type changeSectionSelection struct {
+	active     func(*app, *ui.Context) bool
+	background s.Color
+	text       s.Color
+}
+
 // changeSectionView is one collapsible section of the Changes panel: a header
 // that never scrolls, then its files in a list of their own. A section that
 // fills takes the room its pane gives it, and its list scrolls under its
 // header; one that does not takes the height of its rows, up to a limit.
-func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, expanded bool, section changeSection, fill bool, maxRows ...int) {
+func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, expanded bool, section changeSection, fill bool, selection *changeSectionSelection, maxRows ...int) {
 	current := func() ([]changeRow, int, int) { return a.changeSectionRows(state) }
 	items := func() []changeRow {
 		rows, _, _ := current()
@@ -896,35 +904,49 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 			return
 		}
 		ui.Show(live(func() bool { return len(items()) != 0 }), func() {
-			list := a.keyboardList(state, items, func(change changeRow) changeRow { return change }, func(change changeRow, row ui.ListRow) {
-				a.changeFileRow(row, change, state, func() treeGuideLayout {
-					rows, _, _ := current()
-					if len(rows) == 0 {
-						return nil
-					}
-					return a.changeGuides(section, rows)
-				})
-			}).RowHeight(a.listRowHeight())
-			ui.Watch(live(a.listRowHeight), func(height, _ float32) { list.RowHeight(height) })
-			list.Style(restyled(func(*ui.Theme) s.Attr {
-				return s.Of(s.Gap(changeRowGap))
-			}))
-			if fill {
-				list.Style(s.Grow(1), s.MinHeight(0))
-			} else {
-				limit := 5
-				if section == changeSectionMerge {
-					limit = 3
-				}
-				if len(maxRows) > 0 && maxRows[0] > 0 {
-					limit = maxRows[0]
-				}
-				list.Style(s.Dynamic(func() s.Attr {
-					trackUI()
-					shown := float32(min(len(items()), limit))
-					return s.Height(shown*a.listRowHeight() + max(shown-1, 0)*changeRowGap)
+			listView := func(customSelection bool) {
+				list := a.keyboardList(state, items, func(change changeRow) changeRow { return change }, func(change changeRow, row ui.ListRow) {
+					a.changeFileRow(row, change, state, func() treeGuideLayout {
+						rows, _, _ := current()
+						if len(rows) == 0 {
+							return nil
+						}
+						return a.changeGuides(section, rows)
+					})
+				}).RowHeight(a.listRowHeight())
+				ui.Watch(live(a.listRowHeight), func(height, _ float32) { list.RowHeight(height) })
+				list.Style(restyled(func(*ui.Theme) s.Attr {
+					return s.Of(s.Gap(changeRowGap))
 				}))
+				if customSelection {
+					list.SelectionColor(selection.background).
+						SelectionTextColor(selection.text)
+				}
+				if fill {
+					list.Style(s.Grow(1), s.MinHeight(0))
+				} else {
+					limit := 5
+					if section == changeSectionMerge {
+						limit = 3
+					}
+					if len(maxRows) > 0 && maxRows[0] > 0 {
+						limit = maxRows[0]
+					}
+					list.Style(s.Dynamic(func() s.Attr {
+						trackUI()
+						shown := float32(min(len(items()), limit))
+						return s.Height(shown*a.listRowHeight() + max(shown-1, 0)*changeRowGap)
+					}))
+				}
 			}
+			if selection == nil {
+				listView(false)
+				return
+			}
+			window := ui.Current()
+			ui.DynamicOn(live(func() bool {
+				return selection.active(a, window)
+			}), listView)
 		}, func() {
 			empty := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center))
 			if fill {

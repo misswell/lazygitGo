@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><img alt="ugitgo v0.1.0 stage release" src="https://img.shields.io/github/v/release/misswell/lazygitGo?display_name=tag&color=2f81f7"></a>
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.1"><img alt="ugitgo v0.1.1 preview release" src="https://img.shields.io/badge/ugitgo-v0.1.1%20preview-2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-8957e5">
+  <img alt="Preview platform: macOS" src="https://img.shields.io/badge/platform-macOS%20preview-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><b>ugitgo v0.1.0 stage release</b></a> ·
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.1"><b>ugitgo v0.1.1 preview</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#ugitgo-and-lazygit">ugitgo and Lazygit</a> ·
   <a href="#features">Features</a> ·
@@ -40,6 +40,13 @@
 ugitgo is a native desktop client for Git and [Jujutsu (jj)](https://github.com/jj-vcs/jj) that stays quick and light on very large repositories. Upstream lazygitGo opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB.
 
 You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
+
+## ugitgo v0.1.1 preview
+
+The `misswell/lazygitGo` GitHub fork provides v0.1.1 as a manual macOS preview update to v0.1.0. In the professional layout, `⌘B` now opens a branch search overlay. The Changes view now uses UGit Dark dark-gray selection rows, and the upper Default group reserves space for automatic equal splitting.
+
+- **Preview scope.** Open local, SSH, container and jj workspaces. Use the editor, terminal and hooks. Review changes and history, stage hunks and commit in the classic or professional layout, resolve conflicts, compare branches and CSV/TSV/XLSX tables, and explicitly enable session schedules.
+- **Remaining limits.** The diff toolbar and conflict banner still differ from the reference. Conflict resolution still needs a manual commit. Enterprise services and some server states are not fully covered. Updates remain manual, with stable builds on [Latest](https://github.com/misswell/lazygitGo/releases/latest) and pre-release previews such as [v0.1.1](https://github.com/misswell/lazygitGo/releases/tag/v0.1.1) on [Releases](https://github.com/misswell/lazygitGo/releases). Automatic download and installation remain disabled.
 
 ## ugitgo and Lazygit
 
@@ -64,6 +71,8 @@ ugitgo             the window and every feature you see
 Jujutsu repositories are handled by `jj` itself, not by Lazygit.
 
 ## Features
+
+The tables and workflows below are inherited from upstream lazygitGo and describe the shared codebase; the v0.1.1 preview scope is listed above.
 
 | Area | What you can do |
 | --- | --- |
@@ -200,13 +209,13 @@ Medians of five runs after one warm-up on the machines above. Queries include ve
 
 ## Install
 
-The first stage release, [ugitgo v0.1.0](https://github.com/misswell/lazygitGo/releases/tag/v0.1.0), provides a macOS universal `.dmg`. Download it from the release page and use the release page's attachments and checksum information as the source of truth.
+Download the [ugitgo v0.1.1 preview](https://github.com/misswell/lazygitGo/releases/tag/v0.1.1) from the fork's release page and use that page's attachments and checksum information as the source of truth. [Latest](https://github.com/misswell/lazygitGo/releases/latest) leads to stable builds; [Releases](https://github.com/misswell/lazygitGo/releases) includes pre-release previews. The app does not download or install updates automatically.
 
 Install [Git](https://git-scm.com/) to use ugitgo. For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj). To make your own build, see [Build from source](#build-from-source).
 
-Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
+Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. To open a folder from the terminal, run `ugitgo .`; the app installs that command when permissions allow ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
-> **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
+> **Compatibility.** [Version and capability evidence](docs/verification.md#version-and-capability-evidence) is upstream and historical, and is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** Other platforms are not part of the v0.1.1 macOS preview.
 
 ## Keyboard first
 
@@ -233,14 +242,19 @@ Details: [operation recovery, history and assisted review](docs/guide.md#operati
 
 ## Documentation
 
+Historical and upstream references remain separate from this fork's v0.1.1 preview.
+
 | | |
 | --- | --- |
 | [Guide](docs/guide.md) | Common workflows, Command Palette, Overview, recovery, shortcuts, development |
 | [Verification](docs/verification.md) | CI matrix, tested Git versions and their limits |
 | [Performance](docs/performance.md) | Large-repository refresh behaviour and measurements |
 | [Release notes](docs/releases/) | What changed in each version |
+| [ugitgo parity record](docs/ugitgo-parity-CN.md) | Historical v0.1.0 acceptance scope and known gaps (Chinese) |
 
 ## Build from source
+
+These cross-platform commands come from upstream; the v0.1.1 release target is the macOS preview.
 
 Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 

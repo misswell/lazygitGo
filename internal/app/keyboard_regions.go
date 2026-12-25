@@ -90,7 +90,12 @@ func (a *app) regionTarget(from string, dx, dy float32) string {
 		if dy > 0 {
 			if row, ok := parseRowKey(from); ok && a.rowKind(row) == kindButton {
 				if fieldRow := a.buttonRowSharingLine(row, kindField); fieldRow != "" {
-					target = fieldRow
+					// A button drawn inside a field is not a sibling sharing
+					// its toolbar line, so Down leaves the field instead of
+					// cycling back into it.
+					if field, ok := rects[fieldRow]; !ok || !contains(field, rects[from]) {
+						target = fieldRow
+					}
 				}
 			}
 		}

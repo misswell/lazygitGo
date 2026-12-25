@@ -23,6 +23,25 @@ func classicBackdropHarness(t *testing.T, dark bool) (*app, *ui.Tester, *updates
 	return a, tt, updated
 }
 
+// isolatedBackdropHarness omits the live CPU and memory readout from pixel
+// comparisons, whose values depend on the machine and collector outside the
+// backdrop.
+func isolatedBackdropHarness(t *testing.T) (*app, *ui.Tester) {
+	t.Helper()
+	hidden, live := resourceReadoutHidden.Load(), resourceLive.Load()
+	t.Cleanup(func() {
+		resourceReadoutHidden.Store(hidden)
+		resourceLive.Store(live)
+	})
+	a, tt, _ := classicBackdropHarness(t, true)
+	a.settings.HiddenStatusActions = setToolbarActionVisible(
+		a.settings.HiddenStatusActions, statusToolbarActions, "resource-usage", false)
+	a.settingsChanged()
+	redraw()
+	tt.Frame()
+	return a, tt
+}
+
 func TestBackdropChoiceDrawsInNord(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	a, tt, _ := classicBackdropHarness(t, false)
@@ -198,7 +217,10 @@ func TestBackdropEasesInAfterARest(t *testing.T) {
 
 func TestBackdropScenesDrawAndRest(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	a, tt, _ := classicBackdropHarness(t, true)
+	previousNow := timeNow
+	timeNow = func() int64 { return 1_700_000_000 }
+	t.Cleanup(func() { timeNow = previousNow })
+	a, tt := isolatedBackdropHarness(t)
 	shot := func(effect string) []byte {
 		a.settings.BackdropEffect = effect
 		a.settingsChanged()
@@ -460,8 +482,11 @@ func TestSnowLiesOnlyOnceItHasFallen(t *testing.T) {
 
 func TestBackdropStaysOutOfLightThemes(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	previousNow := timeNow
+	timeNow = func() int64 { return 1_700_000_000 }
+	t.Cleanup(func() { timeNow = previousNow })
 	for _, effect := range []string{"stars", "rain", "snow", "circuit"} {
-		a, tt, _ := classicBackdropHarness(t, true)
+		a, tt := isolatedBackdropHarness(t)
 		// moves reports whether the effect runs, which it does only if drawn.
 		moves := func() bool {
 			redraw()

@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><img alt="ugitgo v0.1.0 阶段版 Release" src="https://img.shields.io/github/v/release/misswell/lazygitGo?display_name=tag&color=2f81f7"></a>
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.1"><img alt="ugitgo v0.1.1 预览版 Release" src="https://img.shields.io/badge/ugitgo-v0.1.1%20preview-2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-8957e5">
+  <img alt="预览平台：macOS" src="https://img.shields.io/badge/platform-macOS%20preview-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.0"><b>ugitgo v0.1.0 阶段版发布页</b></a> ·
+  <a href="https://github.com/misswell/lazygitGo/releases/tag/v0.1.1"><b>ugitgo v0.1.1 预览版</b></a> ·
   <a href="#安装">安装</a> ·
   <a href="#ugitgo-与-lazygit">与 Lazygit 的关系</a> ·
   <a href="#功能">功能</a> ·
@@ -40,6 +40,13 @@
 ugitgo 是 Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端，在超大仓库上依然轻快、省内存。上游 lazygitGo 在 macOS 上打开 Linux 内核（150 万个提交）只要 25 ms，Windows 上约 120 ms，占用不到 100 MB。
 
 提交图、按行暂存、在差异旁解决冲突、评审 PR，代码编辑器和终端都在同一个窗口里。
+
+## ugitgo v0.1.1 预览版
+
+`misswell/lazygitGo` GitHub fork 的 v0.1.1 是 v0.1.0 之后的手工 macOS 预览更新。专业布局下，`⌘B` 现在会打开分支搜索浮层。变更区现在采用 UGit Dark 深灰选中行，上方 Default 分组为自动等分预留空间。
+
+- **预览范围**。支持打开本地、SSH、容器与 jj 工作区，使用编辑器、终端和钩子，查看变更与历史，在经典或专业布局中分块暂存并提交，处理冲突，比较分支以及 CSV、TSV、XLSX 表格，并显式启用运行期定时任务。
+- **后续限制**。差异工具栏与冲突横幅仍与参考有差异。解决冲突后仍需手动提交。企业服务和部分服务器状态尚未全覆盖。升级保持手工操作，稳定版见 [Latest](https://github.com/misswell/lazygitGo/releases/latest)，v0.1.1 等预发布预览见 [Releases](https://github.com/misswell/lazygitGo/releases)。自动下载和安装保持关闭。
 
 ## ugitgo 与 Lazygit
 
@@ -64,6 +71,8 @@ ugitgo             窗口和你看到的所有功能
 Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 
 ## 功能
+
+下方表格与工作流继承自上游 lazygitGo，描述共享代码库；本次 v0.1.1 预览范围以上文为准。
 
 | 范围 | 你可以做什么 |
 | --- | --- |
@@ -200,13 +209,13 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 安装
 
-首发 v0.1.0 阶段版见 [ugitgo v0.1.0 发布页](https://github.com/misswell/lazygitGo/releases/tag/v0.1.0)，该版本提供 macOS 通用 `.dmg`。请从发布页附件下载，并以发布页提供的附件与校验信息为准。
+请从 fork 发布页下载 [ugitgo v0.1.1 预览版](https://github.com/misswell/lazygitGo/releases/tag/v0.1.1)，并以该页提供的附件与校验信息为准。[Latest](https://github.com/misswell/lazygitGo/releases/latest) 指向稳定版，[Releases](https://github.com/misswell/lazygitGo/releases) 包含预发布预览版。应用不会自动下载或安装更新。
 
 使用前请安装 [Git](https://git-scm.com/)。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。如需自行编译，见[从源码构建](#从源码构建)。
 
-然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，点击 **打开容器** 操作 Docker 或 Podman 里的仓库（[详情（英文）](docs/guide.md#repositories-in-containers)），或在首页点击 **克隆**。在 Windows 上，WSL 里的仓库用它的 `\\wsl.localhost\...` 路径像本地文件夹一样打开（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
+然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，点击 **打开容器** 操作 Docker 或 Podman 里的仓库（[详情（英文）](docs/guide.md#repositories-in-containers)），或在首页点击 **克隆**。在终端里用 `ugitgo .` 可以在已运行的窗口中打开目录；应用会在权限允许时安装该命令（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
 
-> **兼容性。** 验证结论只适用于日志中记录的 Git 和 SSH 版本。**Git 2.32 目前尚未验证。** 详见[版本与能力验证范围（英文）](docs/verification.md#version-and-capability-evidence)。
+> **兼容性。** [版本与能力验证范围](docs/verification.md#version-and-capability-evidence)来自上游且属于历史记录，只适用于日志中记录的 Git 和 SSH 版本；**Git 2.32 目前尚未验证。** 其他平台不属于本次 v0.1.1 macOS 预览范围。
 
 ## 键盘优先
 
@@ -233,14 +242,19 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 文档
 
+以下内容与本次 v0.1.1 预览分开保存，属于上游或历史参考。
+
 | | |
 | --- | --- |
 | [指南](docs/guide.md) | 常用工作流、命令面板、概览、恢复、快捷键、开发（英文） |
 | [验证说明](docs/verification.md) | CI 矩阵、已验证的 Git 版本及其范围（英文） |
 | [性能](docs/performance.md) | 大型仓库的刷新行为与实测数据（英文） |
 | [发布说明](docs/releases/) | 各版本的变化（英文） |
+| [ugitgo 对照记录](docs/ugitgo-parity-CN.md) | v0.1.0 历史验收范围与已知差距 |
 
 ## 从源码构建
+
+以下跨平台命令继承自上游；v0.1.1 的交付目标是 macOS 预览版。
 
 需要 Go **1.27.3** 和 Git。Linux 安装包依赖 GTK 3 与 AppIndicator。
 

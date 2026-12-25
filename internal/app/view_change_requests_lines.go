@@ -43,7 +43,7 @@ func (a *app) placeLineCommentBox() {
 // requestCommentBox is the key of the comment box among the diff's annotations.
 type requestCommentBox struct{}
 
-const requestCommentBoxHeight = 214
+const requestCommentBoxHeight = 242
 
 func patchLineMap(file forge.ChangedFile) (sides [2][]diffLineNumbers) {
 	patches, err := editor.ParsePatch(requestFullPatch(file))
@@ -165,7 +165,7 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 // lineCommentBox is the editor of the comment on the line being commented on.
 func (a *app) lineCommentBox() {
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
-	ui.Column().Style(s.Width(s.Fill), s.Height(requestCommentBoxHeight), s.Gap(6), s.Padding(6, 8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(requestCommentBoxHeight), s.Gap(6), s.Padding(4, 4)).Children(func() {
 		a.writingBox("line", &a.changeRequests.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
 			field := textArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
 			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus(ui.FocusOptions{PreventScroll: true})
@@ -175,8 +175,9 @@ func (a *app) lineCommentBox() {
 			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
 				a.changeRequests.lineTarget, a.changeRequests.lineDraft = nil, ""
 				a.placeLineCommentBox()
-			}))
+			})).Style(s.Padding(4, 6), s.MinWidth(0), s.Shrink(1))
 			navPrimaryButton(tr("Post")).Label(tr("Post line comment")).
+				Style(s.Padding(4, 6), s.MinWidth(0), s.Shrink(1)).
 				Disabled(liveBool(func() bool {
 					return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == ""
 				})).

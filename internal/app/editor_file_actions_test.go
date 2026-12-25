@@ -36,6 +36,10 @@ func (s discardRealCodeSession) Discard(_ context.Context, file repository.File)
 	return os.Remove(filepath.Join(s.root, filepath.FromSlash(file.Path)))
 }
 
+func (s discardRealCodeSession) Diff(ctx context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
+	return s.codeTestSession.Diff(ctx, file, options)
+}
+
 func (s codeTestSession) Snapshot(ctx context.Context) (repository.Snapshot, error) {
 	snapshot, err := s.Session.Snapshot(ctx)
 	snapshot.Root = s.root

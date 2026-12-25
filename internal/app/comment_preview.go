@@ -60,6 +60,9 @@ const draftToolbarHeight = 36
 // write builds the source's input.
 func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func() *ui.TextAreaElement) {
 	source := func() bool { return a.writingSource }
+	// A shallow box has no room for the picture hint beside its tabs; the
+	// toolbar and paste still add pictures.
+	compact := height < 100
 	tab := func(label string, on func() bool, choose func()) {
 		button := navButtonBase().Label(tr(label)).OnClick(handler(choose))
 		button.Style(s.Padding(3, 10), cornerRadius(6), s.MinWidth(0), s.Shrink(1), s.Dynamic(func() s.Attr {
@@ -76,7 +79,7 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
 			tab("Markdown", source, func() { a.writingSource = true })
 			ui.Box().Style(s.Grow(1))
-			ui.Show(liveBool(func() bool { return a.uploader() != nil }), func() {
+			ui.Show(liveBool(func() bool { return !compact && a.uploader() != nil }), func() {
 				ui.Text(tr("Paste or drop images")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
 			})
 		})
@@ -85,7 +88,11 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 				a.sourceTakesPictures(write())
 				return
 			}
-			a.draftBox(id, draft, page, height, placeholder, label, autofocus)
+			boxHeight := height
+			if compact {
+				boxHeight = 132
+			}
+			a.draftBox(id, draft, page, boxHeight, placeholder, label, autofocus)
 		})
 	})
 }
@@ -136,8 +143,10 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
 			view := mdeditor.Editor(e.doc, safeMarkdownOptions(options))
 			// The editor pads its page for a whole window; a box this small
-			// takes most of that back.
-			view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
+			// takes the side padding back. The root reaches out sideways by
+			// that padding so the text column itself stays inside the box.
+			view.Root.Style(s.Grow(1), s.Width(s.Auto), s.Align(s.Stretch),
+				s.MinWidth(0), s.MinHeight(0), s.Margin(0, -28, 0, -28))
 			if autofocus {
 				view.Text().AutoFocus(ui.FocusOptions{PreventScroll: true})
 			}
@@ -200,29 +209,47 @@ func (a *app) draftToolbar(doc *mdeditor.Document, uploads bool) {
 	list := func(kind richtext.ListKind) func(richtext.Formatting) bool {
 		return func(f richtext.Formatting) bool { return !f.ParagraphsMixed && f.Paragraph.List == kind }
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(1), s.Padding(3, 6), s.NoShrink(true), s.Wrap(true),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-		button(draftHeadingIcon, m.ParagraphStyle, func(f richtext.Formatting) bool { return f.Paragraph.Heading > 0 }, func() {
-			if rich.Formatting().Paragraph.Heading > 0 {
-				rich.SetHeading(0)
-			} else {
-				rich.SetHeading(3)
+	scroll := ui.NewScrollState()
+	scroller := ui.ScrollView().TrackScroll(scroll).
+		ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: 6, ThumbWidth: 4, Flush: true}).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Direction(s.Horizontal), s.Overflow(s.ScrollX),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border))
+	scroller.OnScroll(safeEventBool(func(event ui.ScrollEvent) bool {
+		if event.DX != 0 {
+			return false
+		}
+		from := scroll.X()
+		to := min(max(from+event.DY, 0), scroll.MaxX())
+		if to == from {
+			return false
+		}
+		scroll.ScrollTo(to, 0)
+		return true
+	}))
+	scroller.Children(func() {
+		ui.Row().Style(s.Width(s.MaxContent), s.NoShrink(true), s.Align(s.Center), s.Gap(1), s.Padding(3, 6, 8, 6)).Children(func() {
+			button(draftHeadingIcon, m.ParagraphStyle, func(f richtext.Formatting) bool { return f.Paragraph.Heading > 0 }, func() {
+				if rich.Formatting().Paragraph.Heading > 0 {
+					rich.SetHeading(0)
+				} else {
+					rich.SetHeading(3)
+				}
+			})
+			button(draftBoldIcon, m.Bold, func(f richtext.Formatting) bool { return formatOn(f.Bold) }, rich.ToggleBold)
+			button(draftItalicIcon, m.Italic, func(f richtext.Formatting) bool { return formatOn(f.Italic) }, rich.ToggleItalic)
+			button(draftStrikeIcon, m.Strikethrough, func(f richtext.Formatting) bool { return formatOn(f.Strikethrough) }, rich.ToggleStrikethrough)
+			button(draftCodeIcon, m.InlineCode, func(f richtext.Formatting) bool { return formatOn(f.Code) }, rich.ToggleCode)
+			divider()
+			button(draftBulletIcon, m.BulletList, list(richtext.Bullets), func() { rich.ToggleList(richtext.Bullets) })
+			button(draftNumberIcon, m.NumberedList, list(richtext.Numbers), func() { rich.ToggleList(richtext.Numbers) })
+			button(draftTaskIcon, m.TaskList, list(richtext.Tasks), func() { rich.ToggleList(richtext.Tasks) })
+			divider()
+			button(draftQuoteIcon, m.Blockquote, func(f richtext.Formatting) bool { return f.Paragraph.Quote }, rich.ToggleQuote)
+			button(draftBlockIcon, m.CodeBlock, func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, rich.ToggleCodeBlock)
+			if uploads {
+				button(draftImageIcon, m.AddImage, nil, func() { a.chooseDraftImage(doc) })
 			}
 		})
-		button(draftBoldIcon, m.Bold, func(f richtext.Formatting) bool { return formatOn(f.Bold) }, rich.ToggleBold)
-		button(draftItalicIcon, m.Italic, func(f richtext.Formatting) bool { return formatOn(f.Italic) }, rich.ToggleItalic)
-		button(draftStrikeIcon, m.Strikethrough, func(f richtext.Formatting) bool { return formatOn(f.Strikethrough) }, rich.ToggleStrikethrough)
-		button(draftCodeIcon, m.InlineCode, func(f richtext.Formatting) bool { return formatOn(f.Code) }, rich.ToggleCode)
-		divider()
-		button(draftBulletIcon, m.BulletList, list(richtext.Bullets), func() { rich.ToggleList(richtext.Bullets) })
-		button(draftNumberIcon, m.NumberedList, list(richtext.Numbers), func() { rich.ToggleList(richtext.Numbers) })
-		button(draftTaskIcon, m.TaskList, list(richtext.Tasks), func() { rich.ToggleList(richtext.Tasks) })
-		divider()
-		button(draftQuoteIcon, m.Blockquote, func(f richtext.Formatting) bool { return f.Paragraph.Quote }, rich.ToggleQuote)
-		button(draftBlockIcon, m.CodeBlock, func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, rich.ToggleCodeBlock)
-		if uploads {
-			button(draftImageIcon, m.AddImage, nil, func() { a.chooseDraftImage(doc) })
-		}
 	})
 }
 

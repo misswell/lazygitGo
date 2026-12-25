@@ -493,7 +493,13 @@ func (a *app) registerWorkspaceParityKeys(bind keyBinder) {
 			}
 		})
 	a.bindParityShortcut(bind, ui.Cmd, ui.KeyB, "branches/open-list", cmd+"+B",
-		trf("Switch to %s", tr("Branches")), func() { a.openNavSection(sectionBranches) })
+		trf("Switch to %s", tr("Branches")), func() {
+			if a.professionalShellActive() {
+				a.openProfessionalBranchSwitch()
+				return
+			}
+			a.openNavSection(sectionBranches)
+		})
 	a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyB, "compare/open-window", cmd+"+Shift+B",
 		tr("Compare refs"), a.openCompare)
 	a.bindParityShortcut(bind, ui.Cmd, ui.KeyI, "global/scheduled-tasks", cmd+"+I",

@@ -12,11 +12,23 @@ import (
 
 const (
 	professionalChangesToolbarHeight float32 = 35
+	professionalDefaultGroupHeight   float32 = 32
 	professionalCommitBoxHeight      float32 = 225
 	professionalCommitBoxMinHeight   float32 = 225
 	professionalStashEntryHeight     float32 = 30
 	professionalDiffWidthDefault     float32 = 487
 )
+
+var (
+	professionalSelectedRowBackground = s.Hex("#3c3c3c")
+	professionalSelectedRowTextColor  = s.Hex("#cccccc")
+)
+
+var professionalChangeSelection = changeSectionSelection{
+	active:     (*app).professionalChangesUGitDarkSelection,
+	background: professionalSelectedRowBackground,
+	text:       professionalSelectedRowTextColor,
+}
 
 func (a *app) professionalChangesView() {
 	window := ui.Current()
@@ -304,18 +316,27 @@ func (a *app) professionalChangeSectionsBody(sections changeSections, window *ui
 		pendingTitle := a.professionalPendingSectionTitle()
 		switch {
 		case !a.changesExpanded && !a.stagedExpanded:
-			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false)
-			a.changeSectionView(pendingTitle, nil, &a.stagedList, false, changeSectionStaged, false)
+			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false, &professionalChangeSelection)
+			a.changeSectionView(pendingTitle, nil, &a.stagedList, false, changeSectionStaged, false, &professionalChangeSelection)
 		case !a.changesExpanded:
-			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false)
-			a.changeSectionView(pendingTitle, nil, &a.stagedList, true, changeSectionStaged, true)
+			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false, &professionalChangeSelection)
+			a.changeSectionView(pendingTitle, nil, &a.stagedList, true, changeSectionStaged, true, &professionalChangeSelection)
 		case !a.stagedExpanded:
-			a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true)
-			a.changeSectionView(pendingTitle, nil, &a.stagedList, false, changeSectionStaged, false)
+			a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true, &professionalChangeSelection)
+			a.changeSectionView(pendingTitle, nil, &a.stagedList, false, changeSectionStaged, false, &professionalChangeSelection)
 		default:
 			a.professionalChangesSplit(window)
 		}
 	})
+}
+
+func (a *app) professionalChangesUGitDarkSelection(window *ui.Context) bool {
+	theme := window.Theme()
+	return theme != nil && theme.Dark &&
+		a.settings.Theme == "UGit Dark" &&
+		!a.settings.ClassicLayout &&
+		a.workspaceTab == sectionChanges &&
+		!a.jjMode()
 }
 
 // professionalPendingSectionTitle names the lower section by the mode in
@@ -354,6 +375,12 @@ func (a *app) professionalChangesSplit(window *ui.Context) {
 			next := a.changesTopHeight
 			if a.changesTopAuto {
 				next = now.height / 2
+				if now.changes > 0 {
+					// UGit's Default group occupies a row above the top list.
+					// Splitting the content equally gives that placeholder half
+					// its height back to the upper pane.
+					next += professionalDefaultGroupHeight / 2
+				}
 			}
 			if limit, known := changeTopLimit(theme, now.height, now.changes, row); known {
 				limit = max(limit, topMin)
@@ -367,10 +394,10 @@ func (a *app) professionalChangesSplit(window *ui.Context) {
 		})
 		paneSplitVerticalInCardLined(&a.changesTopHeight,
 			func() {
-				a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true)
+				a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true, &professionalChangeSelection)
 			},
 			func() {
-				a.changeSectionView(a.professionalPendingSectionTitle(), nil, &a.stagedList, true, changeSectionStaged, true)
+				a.changeSectionView(a.professionalPendingSectionTitle(), nil, &a.stagedList, true, changeSectionStaged, true, &professionalChangeSelection)
 			}).Style(s.Grow(1), s.MinHeight(0))
 	})
 }
