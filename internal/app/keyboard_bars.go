@@ -283,6 +283,7 @@ func (a *app) computeButtonRows() {
 	for _, b := range a.buttons {
 		a.rowButtonRects = append(a.rowButtonRects, b.rect)
 	}
+	const subpixelTolerance float32 = 0.5
 	cur := -1
 	for i, b := range a.buttons {
 		if b.rect.W <= 0 || b.rect.H <= 0 {
@@ -293,7 +294,13 @@ func (a *app) computeButtonRows() {
 			row := &a.buttonRows[cur]
 			prev := a.buttons[i-1]
 			sameLine := min(b.rect.Y+b.rect.H, row.rect.Y+row.rect.H)-max(b.rect.Y, row.rect.Y) > min(b.rect.H, row.rect.H)/2
-			if prev.rect.W > 0 && b.seq == prev.seq+1 && b.parent == prev.parent && sameLine && b.kind == prev.kind && b.kind != kindInput && b.kind != kindField && b.kind != kindChoice {
+			// Reading order can fold from a right-hand group back to a wholly
+			// disjoint left-hand group on the next line. Font subpixels can
+			// push their vertical overlap just past half a control's height,
+			// but a clear center drop and horizontal gap still mean two rows.
+			foldedBack := b.rect.X+b.rect.W < row.rect.X-subpixelTolerance &&
+				b.rect.Y+b.rect.H/2 > row.rect.Y+row.rect.H/2+subpixelTolerance
+			if prev.rect.W > 0 && b.seq == prev.seq+1 && b.parent == prev.parent && sameLine && !foldedBack && b.kind == prev.kind && b.kind != kindInput && b.kind != kindField && b.kind != kindChoice {
 				row.last = i
 				row.rect = unionRect(row.rect, b.rect)
 				continue

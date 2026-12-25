@@ -198,6 +198,83 @@ func TestButtonRowAboveUsesCoordinatesInsteadOfBuildOrder(t *testing.T) {
 	}
 }
 
+func TestComputeButtonRowsSplitsFoldedRightAndLeftGroups(t *testing.T) {
+	var buttons []buttonRec
+	addRow := func(count int, rect ui.Rect, kind buttonKind, parent int, widths []float32) {
+		x := rect.X
+		for i := 0; i < count; i++ {
+			w := rect.W / float32(count)
+			if len(widths) > 0 {
+				w = widths[i]
+			}
+			buttons = append(buttons, buttonRec{
+				rect:   ui.Rect{X: x, Y: rect.Y, W: w, H: rect.H},
+				kind:   kind,
+				parent: parent,
+				seq:    len(buttons) + 1,
+			})
+			x += w
+		}
+	}
+	addRow(5, ui.Rect{X: 40, Y: 20, W: 300, H: 24}, kindButton, 1, nil)
+	addRow(5, ui.Rect{X: 40, Y: 50, W: 300, H: 24}, kindButton, 2, nil)
+	addRow(5, ui.Rect{X: 40, Y: 82, W: 360, H: 24}, kindButton, 3, nil) // Changes refresh row
+	addRow(4, ui.Rect{X: 1100, Y: 40, W: 140, H: 26}, kindTab, 4, nil)  // Diff tab row
+	addRow(2, ui.Rect{X: 900, Y: 300, W: 160, H: 24}, kindButton, 5, nil)
+	addRow(3, ui.Rect{X: 900, Y: 330, W: 240, H: 24}, kindButton, 6, nil)
+	addRow(3, ui.Rect{X: 900, Y: 360, W: 240, H: 24}, kindButton, 7, nil)
+	// CI48 Linux geometry: the right Diff group and the lower left Changes
+	// group overlap by a subpixel more than half a control's height.
+	rightDiff := ui.Rect{X: 1103.5, Y: 105.5, W: 86, H: 26}
+	leftChanges := ui.Rect{X: -0.5, Y: 118.35156, W: 786, H: 26.296875}
+	addRow(3, rightDiff, kindButton, 0, []float32{28, 29, 29})
+	addRow(4, leftChanges, kindButton, 0, []float32{196, 196, 197, 197})
+
+	a := &app{buttons: buttons}
+	a.computeButtonRows()
+	if len(a.buttonRows) != 9 {
+		t.Fatalf("button rows = %+v, want 9 rows with Diff and Changes separate", a.buttonRows)
+	}
+	if span := a.buttonRows[7]; span.first != 27 || span.last != 29 || span.rect != rightDiff {
+		t.Fatalf("right Diff row = %+v, want span 27..29 rect %+v", span, rightDiff)
+	}
+	if span := a.buttonRows[8]; span.first != 30 || span.last != 33 || span.rect != leftChanges {
+		t.Fatalf("left Changes row = %+v, want span 30..33 rect %+v", span, leftChanges)
+	}
+	if got := regionTargetIn(a.regionRects(), rowKey(8), 0, -1); got != rowKey(2) {
+		t.Fatalf("raw Up from Changes row = %q, want refresh row %q", got, rowKey(2))
+	}
+	if got := a.regionTarget(rowKey(8), 0, -1); got != rowKey(2) {
+		t.Fatalf("Up from Changes row = %q, want refresh row %q", got, rowKey(2))
+	}
+	if got := a.regionTarget(rowKey(7), 0, -1); got != rowKey(3) {
+		t.Fatalf("Up from right Diff row = %q, want Diff tab row %q", got, rowKey(3))
+	}
+
+	t.Run("same-line different heights", func(t *testing.T) {
+		a := &app{buttons: []buttonRec{
+			{rect: ui.Rect{X: 40, Y: 20, W: 60, H: 24}, kind: kindButton, seq: 1},
+			{rect: ui.Rect{X: 104, Y: 17, W: 60, H: 30}, kind: kindButton, seq: 2},
+			{rect: ui.Rect{X: 168, Y: 21, W: 50, H: 22}, kind: kindButton, seq: 3},
+		}}
+		a.computeButtonRows()
+		if len(a.buttonRows) != 1 || a.buttonRows[0].first != 0 || a.buttonRows[0].last != 2 {
+			t.Fatalf("same-line buttons with different heights split into rows: %+v", a.buttonRows)
+		}
+	})
+
+	t.Run("subpixel center shift", func(t *testing.T) {
+		a := &app{buttons: []buttonRec{
+			{rect: ui.Rect{X: 100, Y: 20, W: 60, H: 26}, kind: kindButton, seq: 1},
+			{rect: ui.Rect{X: 0, Y: 20.3, W: 60, H: 26.2}, kind: kindButton, seq: 2},
+		}}
+		a.computeButtonRows()
+		if len(a.buttonRows) != 1 || a.buttonRows[0].first != 0 || a.buttonRows[0].last != 1 {
+			t.Fatalf("subpixel center shift split a same-line pair into rows: %+v", a.buttonRows)
+		}
+	})
+}
+
 // On every page, the arrow keys reach every region from the page's first
 // pane: no region is an island only Tab or the pointer can get to.
 func TestEveryRegionOfEveryPageIsReachableWithTheArrows(t *testing.T) {
