@@ -42,6 +42,17 @@ func professionalCommitDraftFields(text string) (summary, body string) {
 // scan and amend confirmation, and only its own submit may hand a successful
 // commit to the existing safe push flow.
 func (a *app) professionalCommitBox() {
+	a.syncCommitTemplateDraft()
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if a.syncCommitTemplateDraft() {
+			a.changed()
+		}
+	})
+	ui.OnCleanup(func() {
+		if a.discardUntouchedCommitTemplate() {
+			a.templateDraft.initialized = false
+		}
+	})
 	busy := liveBool(a.professionalCommitLocked)
 	lastSummary, lastBody := a.commitSummary, a.commitBody
 	draft := professionalCommitDraftText(lastSummary, lastBody)
@@ -54,6 +65,9 @@ func (a *app) professionalCommitBox() {
 			return draft
 		},
 		func(text string) {
+			if text != draft {
+				a.templateDraft.pristine = false
+			}
 			draft = text
 			lastSummary, lastBody = professionalCommitDraftFields(text)
 			a.commitSummary, a.commitBody = lastSummary, lastBody
@@ -76,7 +90,15 @@ func (a *app) professionalCommitBox() {
 
 			amend := ui.Checkbox(bindFunc(
 				func() bool { return a.professionalAmend && a.professionalAmendAvailable() },
-				func(on bool) { a.professionalAmend = on && a.professionalAmendAvailable() },
+				func(on bool) {
+					if on && a.professionalAmendAvailable() && a.discardUntouchedCommitTemplate() {
+						a.templateDraft.initialized = false
+					}
+					a.professionalAmend = on && a.professionalAmendAvailable()
+					if !a.professionalAmend {
+						a.syncCommitTemplateDraft()
+					}
+				},
 			), tr("Amend commit"))
 			recordedInput(amend).Disabled(liveBool(func() bool {
 				return !a.professionalAmendAvailable() || a.professionalCommitLocked() || a.commitBlockedByOperation()

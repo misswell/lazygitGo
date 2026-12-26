@@ -19,7 +19,7 @@ const updateCheckInterval = 4 * time.Hour
 // appVersionFallback is the version to show when the build carries none, as
 // `go run` and the tests do. `mygo build` links the version mygo.json names,
 // which is the one a release is stamped with.
-const appVersionFallback = "0.1.2"
+const appVersionFallback = "0.1.3"
 
 // appUpdateInfo is the updater state the title bar and Settings share. The
 // updater owns the check and installation flow; the app only presents its

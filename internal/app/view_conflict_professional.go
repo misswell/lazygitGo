@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -308,33 +310,86 @@ func (a *app) professionalConflictSidesToolbar() {
 	})
 }
 
-// professionalMergeStatus is the orange merge strip in professional layout:
-// it reports unresolved and already merged files, keeps Abort reachable, and
-// shows automatic commits as disabled until they can run the merge commit checks.
-func (a *app) professionalMergeStatus(sections changeSections) {
-	unresolved := sections.mergeCount
-	merged := sections.stagedCount
-	if unresolved == 0 && merged == 0 {
-		return
-	}
+// professionalMergeStatus spans the shell above the rail and content.
+func (a *app) professionalMergeStatus() {
 	orange := s.Hex("#f59e0b")
-	ui.Row().Label(tr("Merge status")).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(30),
-		s.Align(s.Center), s.Gap(8), s.Padding(4, 10), s.Wrap(true),
-		s.Background(s.Palette.Warning.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(orange)).Children(func() {
+	bar := ui.Row().Label(tr("Merge status")).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.NoShrink(true),
+		s.Align(s.Center), s.Gap(8), s.Padding(0, 10),
+		s.Background(s.Palette.Warning.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(orange))
+	size := bar.Size()
+	bar.Children(func() {
 		ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(orange), s.NoShrink(true))
-		ui.Text(trf("%d unresolved", unresolved)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning), s.SingleLine(true))
-		ui.Text(trf("%d merged", merged)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		ui.Checkbox(ui.NewSignal(false), tr("Auto-commit after resolving")).
-			Disabled(true).
-			Tooltip(tr("Finish the merge with the commit button")).
-			Style(s.NoShrink(true))
+		ui.Show(live(func() bool { return a.snapshot.Operation != "" }), func() {
+			ui.Text(live(func() string { return strings.ToUpper(a.snapshot.Operation) })).
+				Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning), s.SingleLine(true), s.NoShrink(true))
+		})
+		ui.Text(live(func() string { return trf("%d unresolved", conflictedFileCount(a.snapshot.Files)) })).
+			Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+		ui.Text(live(func() string {
+			count := 0
+			for _, file := range a.snapshot.Files {
+				if file.Staged && !file.HasMergeConflicts && !file.JJConflict {
+					count++
+				}
+			}
+			return trf("%d merged", count)
+		})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 		ui.Spacer()
+		ui.Show(live(a.hasRestorableFileRecovery), func() {
+			rowIconButton(tr("Conflict recovery"), tr("Restore an original unresolved file and its index stages"), softResetIcon, a.openConflictRecovery)
+		})
+		ui.Show(live(func() bool { return a.operationCan(repository.OperationActionContinue) }), func() {
+			disabled := live(func() bool { return a.actionBusy || hasConflictedFiles(a.snapshot.Files) })
+			ui.Show(func() bool { return size.Get().Width >= 520 }, func() {
+				iconTextButtonState("Continue", "Continue the interrupted operation", continueIcon, false, disabled, a.confirmContinueOperation)
+			})
+			ui.Show(func() bool { return size.Get().Width < 520 }, func() {
+				iconButton("Continue", "Continue the interrupted operation", continueIcon, disabled, a.confirmContinueOperation)
+			})
+		})
 		ui.Show(live(func() bool { return a.operationCan(repository.OperationActionAbort) }), func() {
 			iconTextButtonState("Abort", "Abort the interrupted operation", abortIcon, false,
 				live(func() bool { return a.actionBusy }), a.confirmAbortOperation)
 		})
 		navButton(tr("View conflicts")).Tooltip(tr("Show the unresolved conflicts in the file list")).
 			OnClick(handler(a.professionalViewConflicts))
+	})
+}
+
+// professionalConflictSections keeps ordinary changes above the merge work,
+// while the existing lists retain their selection and conflict safeguards.
+func (a *app) professionalConflictSections(sections changeSections) {
+	host := ui.Column().Label(tr("Changes sections")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	size := host.Size()
+	host.Children(func() {
+		var applied float32
+		ui.Watch(live(func() float32 { return a.changesTopHeight }), func(value, _ float32) {
+			if applied != 0 && value != applied {
+				a.changesTopAuto = false
+			}
+		})
+		ui.Watch(live(func() float32 { return size.Get().Height }), func(height, _ float32) {
+			if a.changesTopAuto && height > 0 {
+				next := height / 2
+				applied = next
+				if a.changesTopHeight != next {
+					a.changesTopHeight = next
+					redraw()
+				}
+			}
+		})
+		paneSplitVerticalInCardLined(&a.changesTopHeight, func() {
+			a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, true, &professionalChangeSelection)
+		}, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(30), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Padding(2, 8)).Children(func() {
+					ui.Text(tr("Merging")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+					ui.Text(live(func() string { return trf("%d unresolved", conflictedFileCount(a.snapshot.Files)) })).Style(s.TextColor(s.Palette.Danger))
+					a.professionalMergeAutoCommitCheckbox()
+				})
+				a.mergeSectionSplit(sections, func() float32 { return size.Get().Height - a.changesTopHeight - 30 }, 12)
+			})
+		}).Style(s.Grow(1), s.MinHeight(0))
 	})
 }
 

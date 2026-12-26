@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -98,6 +100,11 @@ func TestCodeVolumeAndBranchHealthAgainstARealRepository(t *testing.T) {
 	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "a.txt", "one\ntwo\nthree\n", "root")
+	rootTime, err := strconv.ParseInt(strings.TrimSpace(gitOutput(t, dir, "show", "-s", "--format=%at", "HEAD")), 10, 64)
+	if err != nil {
+		t.Fatalf("read the root commit time: %v", err)
+	}
+	since := rootTime - 1
 	runGit(t, dir, "checkout", "-b", "merged-feature")
 	writeHistoryCommit(t, dir, "b.txt", "b1\nb2\n", "feature")
 	runGit(t, dir, "checkout", "main")
@@ -119,12 +126,15 @@ func TestCodeVolumeAndBranchHealthAgainstARealRepository(t *testing.T) {
 	if !ok {
 		t.Fatal("the session lacks the insight reads")
 	}
-	volume, err := insights.CodeVolume(ctx, "", time.Now().Add(-time.Hour).Unix(), 100)
+	volume, err := insights.CodeVolume(ctx, "", since, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	added, deleted := 0, 0
 	for _, commit := range volume.Commits {
+		if commit.At < since {
+			t.Fatalf("commit outside requested period: %+v", commit)
+		}
 		added += commit.Added
 		deleted += commit.Deleted
 	}

@@ -38,12 +38,12 @@ const (
 var settingsTabCategoryLabels = [...]string{
 	"Account",
 	"Git",
-	"SSH",
+	"SSH keys",
 	"Appearance",
 	"Tools",
-	"Commit message format",
+	"Commit templates",
 	"Keyboard shortcuts",
-	"Advanced options",
+	"Advanced",
 }
 
 type settingsTabSubpage struct {
@@ -55,6 +55,18 @@ var settingsTabGitPages = []settingsTabSubpage{
 	{settingsPageIdentities, "Git identities"},
 	{settingsPageHooks, "Hooks"},
 	{settingsPageBehavior, "Behavior"},
+}
+
+var settingsTabAccountPages = []settingsTabSubpage{
+	{professionalSettingsPageAccount, "Git hosting settings"},
+}
+
+var settingsTabCommitTemplatePages = []settingsTabSubpage{
+	{professionalSettingsPageCommitTemplates, "Commit message format"},
+}
+
+var settingsTabKeyboardPages = []settingsTabSubpage{
+	{professionalSettingsPageKeyboard, "Shortcuts"},
 }
 
 var settingsTabAppearancePages = []settingsTabSubpage{
@@ -104,10 +116,13 @@ func newSettingsTabState() *settingsTabState {
 	for index := range state.pages {
 		state.pages[index] = -1
 	}
+	state.pages[settingsTabCategoryAccount] = professionalSettingsPageAccount
 	state.pages[settingsTabCategoryGit] = settingsPageIdentities
 	state.pages[settingsTabCategorySSH] = settingsPageSSHProfiles
 	state.pages[settingsTabCategoryAppearance] = settingsPageAppearance
 	state.pages[settingsTabCategoryTools] = settingsPageWorkspace
+	state.pages[settingsTabCategoryCommitTemplates] = professionalSettingsPageCommitTemplates
+	state.pages[settingsTabCategoryKeyboard] = professionalSettingsPageKeyboard
 	state.pages[settingsTabCategoryAdvanced] = settingsPageEditor
 	return state
 }
@@ -128,6 +143,8 @@ func (t *tab) isSettings() bool {
 
 func settingsTabPageForCategory(category int) int {
 	switch category {
+	case settingsTabCategoryAccount:
+		return professionalSettingsPageAccount
 	case settingsTabCategoryGit:
 		return settingsPageIdentities
 	case settingsTabCategorySSH:
@@ -136,6 +153,10 @@ func settingsTabPageForCategory(category int) int {
 		return settingsPageAppearance
 	case settingsTabCategoryTools:
 		return settingsPageWorkspace
+	case settingsTabCategoryCommitTemplates:
+		return professionalSettingsPageCommitTemplates
+	case settingsTabCategoryKeyboard:
+		return professionalSettingsPageKeyboard
 	case settingsTabCategoryAdvanced:
 		return settingsPageEditor
 	}
@@ -143,6 +164,14 @@ func settingsTabPageForCategory(category int) int {
 }
 
 func settingsTabCategoryForPage(page int) int {
+	switch page {
+	case professionalSettingsPageAccount:
+		return settingsTabCategoryAccount
+	case professionalSettingsPageCommitTemplates:
+		return settingsTabCategoryCommitTemplates
+	case professionalSettingsPageKeyboard:
+		return settingsTabCategoryKeyboard
+	}
 	switch page {
 	case settingsPageIdentities, settingsPageHooks, settingsPageBehavior:
 		return settingsTabCategoryGit
@@ -159,6 +188,8 @@ func settingsTabCategoryForPage(page int) int {
 
 func settingsTabCategoryHasPage(category, page int) bool {
 	switch category {
+	case settingsTabCategoryAccount:
+		return page == professionalSettingsPageAccount
 	case settingsTabCategoryGit:
 		return page == settingsPageIdentities || page == settingsPageHooks || page == settingsPageBehavior
 	case settingsTabCategorySSH:
@@ -169,6 +200,10 @@ func settingsTabCategoryHasPage(category, page int) bool {
 		return page == settingsPageWorkspace || page == settingsPageEditor || page == settingsPageCodeEditor ||
 			page == settingsPageLSP || page == settingsPageCommands || page == settingsPageCache ||
 			page == settingsPageUpdates
+	case settingsTabCategoryCommitTemplates:
+		return page == professionalSettingsPageCommitTemplates
+	case settingsTabCategoryKeyboard:
+		return page == professionalSettingsPageKeyboard
 	case settingsTabCategoryAdvanced:
 		return page >= settingsPageAppearance && page <= settingsPageIdentities
 	}
@@ -337,7 +372,9 @@ func (s *shell) rememberSettingsTab(t *tab) {
 	if t.app.settingsUI.page >= 0 {
 		category := t.app.settingsTab.category
 		switch category {
-		case settingsTabCategoryGit, settingsTabCategoryAppearance, settingsTabCategoryTools, settingsTabCategoryAdvanced:
+		case settingsTabCategoryAccount, settingsTabCategoryGit, settingsTabCategorySSH,
+			settingsTabCategoryAppearance, settingsTabCategoryTools, settingsTabCategoryCommitTemplates,
+			settingsTabCategoryKeyboard, settingsTabCategoryAdvanced:
 			memory.pages[category] = t.app.settingsUI.page
 		}
 	}
@@ -459,11 +496,20 @@ func (a *app) settingsTabView(_ s.Attr) {
 	root := ui.Column().Key("settings-tab").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0),
 		s.Background(s.Palette.Background))
 	a.overlaySettingsTabShortcuts(root)
+	window := ui.Current()
 	root.Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
-			s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(settingsTabContentGap)).Children(func() {
-			a.settingsTabRailView()
-			a.settingsTabContentView()
+		ui.DynamicOn(live(func() bool {
+			return window.Size().Get().Width < professionalSettingsCompactWidth
+		}), func(narrow bool) {
+			gap := settingsTabContentGap
+			if narrow {
+				gap = professionalSettingsNarrowGap
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
+				s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(gap)).Children(func() {
+				a.professionalSettingsRailView(narrow)
+				a.professionalSettingsContentView(narrow)
+			})
 		})
 	})
 }
@@ -484,36 +530,11 @@ func (a *app) overlaySettingsTabShortcuts(root ui.Element) {
 }
 
 func (a *app) settingsTabRailView() {
-	ui.Column().Key("settings-tab-rail").Style(s.Width(settingsTabRailWidth), s.Height(s.Fill), s.NoShrink(true),
-		s.Padding(0, 20, 0, 20), s.Gap(settingsTabOptionGap), s.Align(s.Start)).Children(func() {
-		for category := 0; category < settingsTabCategoryCount; category++ {
-			a.settingsTabCategoryButton(category)
-		}
-	})
+	a.professionalSettingsRailView(false)
 }
 
 func (a *app) settingsTabCategoryButton(category int) {
-	label := settingsTabCategoryLabels[category]
-	selected := func() bool {
-		trackUI()
-		return a.settingsTab != nil && a.settingsTab.category == category
-	}
-	button := navButtonBase().Key("settings-tab-category-" + label).
-		Label(tr(label)).Checked(liveBool(selected))
-	button.Style(s.Width(settingsTabOptionWidth), s.Height(settingsTabOptionHeight), s.NoShrink(true),
-		s.Padding(0, 16), s.Align(s.Center), s.Justify(s.Start),
-		restyled(func(t *ui.Theme) s.Attr {
-			if selected() {
-				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(onColor(t)), s.BorderColor(s.Transparent),
-					s.TextColor(t.AccentText), s.Hover(s.Background(onHover(t))))
-			}
-			return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(s.Transparent), s.BorderColor(s.Transparent),
-				s.TextColor(s.Palette.Text), s.Hover(s.Background(s.Palette.SurfaceHover)))
-		}))
-	button.OnClick(handler(func() { a.selectSettingsTabCategory(category) }))
-	button.Children(func() {
-		ui.Text(tr(label)).Style(s.Grow(1), s.SingleLine(true))
-	})
+	a.professionalSettingsCategoryButton(category, settingsTabOptionWidth)
 }
 
 func (a *app) selectSettingsTabCategory(category int) {
@@ -546,7 +567,7 @@ func (a *app) selectSettingsTabPage(page int) {
 	if page != a.settingsUI.page {
 		a.stopEditorShortcutRecording()
 	}
-	a.settingsUI.revealShortcuts = false
+	a.settingsUI.revealShortcuts = page == settingsPageCodeEditor
 	seekSetting("")
 	a.settingsUI.searchQuery = ""
 	a.settingsUI.page = page
@@ -563,52 +584,19 @@ func (a *app) selectSettingsTabPage(page int) {
 }
 
 func (a *app) settingsTabContentView() {
-	ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MaxWidth(settingsTabContentMaxWidth), s.MinWidth(0),
-		s.MinHeight(0)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			a.settingsTabSearchInput()
-			ui.Spacer()
-			iconButton("Reset to defaults", "Restore every setting", revertIcon,
-				a.languageServerLifecycleBusy, a.confirmResetSettingsToDefaults).
-				Style(s.Width(settingsControlHeight), s.Height(settingsControlHeight))
-			navPrimaryButton(tr("Done")).OnClick(handler(a.closeSettings))
-			iconButton("Close settings", "Escape", closeIcon, nil, a.closeSettings).
-				Style(s.Width(settingsControlHeight), s.Height(settingsControlHeight))
-		})
-		ui.Divider()
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 16, 0), s.Gap(12)).Children(func() {
-				ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" }), func(searching bool) {
-					if searching {
-						a.settingsTabSearchResults()
-						return
-					}
-					ui.DynamicOn(live(func() int { return a.settingsTab.category }), func(category int) {
-						a.settingsTabCategoryPage(category)
-					})
-				})
-			})
-		})
-	})
+	a.professionalSettingsContentView(false)
 }
 
 // settingsTabSearchInput keeps the search field at the start of the content
 // column while leaving the classic settings overlay header unchanged.
 func (a *app) settingsTabSearchInput() {
-	ui.Row().Style(s.Width(400), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-		field := searchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
-		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0), s.Height(settingsControlHeight))
-		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
-			Tooltip(tr("List the settings that differ from the defaults")).
-			OnClick(handler(func() { a.settingsUI.modifiedOpen = true }))
-		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
-	})
+	a.professionalSettingsSearchInput(false)
 }
 
 func (a *app) settingsTabCategoryPage(category int) {
 	switch category {
 	case settingsTabCategoryAccount:
-		a.settingsTabAccountPage()
+		a.professionalSettingsSubpagePage(settingsTabAccountPages, a.settingsTabAccountPage)
 	case settingsTabCategoryGit:
 		a.settingsTabLinkedPage(settingsTabGitPages)
 	case settingsTabCategorySSH:
@@ -618,35 +606,18 @@ func (a *app) settingsTabCategoryPage(category int) {
 	case settingsTabCategoryTools:
 		a.settingsTabLinkedPage(settingsTabToolPages)
 	case settingsTabCategoryCommitTemplates:
-		a.settingsTabCommitTemplatesPage()
+		a.professionalSettingsSubpagePage(settingsTabCommitTemplatePages, a.settingsTabCommitTemplatesPage)
 	case settingsTabCategoryKeyboard:
-		a.settingsTabKeyboardPage()
+		a.professionalSettingsSubpagePage(settingsTabKeyboardPages, a.settingsTabKeyboardPage)
 	case settingsTabCategoryAdvanced:
 		a.settingsTabLinkedPage(settingsTabAdvancedPages)
 	default:
-		a.settingsTabAccountPage()
+		a.professionalSettingsSubpagePage(settingsTabAccountPages, a.settingsTabAccountPage)
 	}
 }
 
 func (a *app) settingsTabSearchResults() {
-	ui.DynamicOn(live(func() string { return strings.TrimSpace(a.settingsUI.searchQuery) }), func(query string) {
-		matches := settingsSearchMatchesChanged(query, a.jjMode(), nil)
-		if len(matches) == 0 {
-			listSearchEmpty(tr("No settings match your search"))
-			return
-		}
-		settingsOptionList(matches, func(option settingsSearchOption) {
-			if a.settingsTab != nil {
-				category := settingsTabCategoryForPage(option.page)
-				a.settingsTab.category = category
-				if category == settingsTabCategoryGit || category == settingsTabCategoryAppearance ||
-					category == settingsTabCategoryTools || category == settingsTabCategoryAdvanced {
-					a.settingsTab.pages[category] = option.page
-				}
-			}
-			a.chooseSettingsSearchResult(option)
-		})
-	})
+	a.professionalSettingsSearchResults()
 }
 
 func (a *app) settingsTabLinkedPage(items []settingsTabSubpage) {
@@ -657,7 +628,7 @@ func (a *app) settingsTabLinkedPage(items []settingsTabSubpage) {
 					page := item.page
 					button := settingsOptionButton(tr(item.label), func() bool {
 						trackUI()
-						return a.settingsUI.page == page
+						return a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
 					})
 					button.Style(s.Height(32), s.Padding(0, 12), s.NoShrink(true))
 					button.OnClick(handler(func() { a.selectSettingsTabPage(page) }))
@@ -749,6 +720,7 @@ func (a *app) settingsTabCommitTemplatesPage() {
 	settingsSection(func() {
 		settingsGroup(commitIcon, "Commit message format",
 			"Warn when a summary does not match this repository's pattern. It never blocks a commit.")
+		a.professionalCommitTemplateSettings()
 		ui.DynamicOn(live(func() string { return a.remoteWebRepositoryKey() }), func(repositoryKey string) {
 			if repositoryKey == "" {
 				settingsNote(tr("Open a Git repository to begin"), 1)
@@ -757,20 +729,6 @@ func (a *app) settingsTabCommitTemplatesPage() {
 					ui.Text(repositoryKey).Tooltip(repositoryKey).
 						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"))
 				})
-				settingsSwitch("Commit format check",
-					"Warn when a summary does not match this repository's pattern. It never blocks a commit.",
-					bindFunc(
-						func() bool { return strings.TrimSpace(a.commitPattern()) != "" },
-						func(on bool) {
-							if a.remoteWebRepositoryKey() == "" {
-								return
-							}
-							if on {
-								a.setCommitPattern(conventionalCommitPattern)
-							} else {
-								a.setCommitPattern("")
-							}
-						}))
 				settingRow("Pattern", "Warn when a summary does not match this repository's pattern. It never blocks a commit.", func() {
 					ui.Text(live(func() string {
 						if pattern := strings.TrimSpace(a.commitPattern()); pattern != "" {

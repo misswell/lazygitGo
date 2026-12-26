@@ -576,6 +576,9 @@ func (a *app) beginPullBranch(branch repository.Branch) {
 // beginFastForwardBranch moves a branch to its upstream when only new commits
 // are in the way, as Lazygit's fast-forward does.
 func (a *app) beginFastForwardBranch(branch repository.Branch) {
+	if a.waitForProfessionalBranchConfirmation(branch, false) {
+		return
+	}
 	a.confirmAttention("Fast-forward", branch.Name, "This integrates upstream changes and may change branch history or working-tree files. Conflicts may require resolution.", func() {
 		a.beginRepositoryActionMessage(trf("Fast-forwarded %s", branchDisplay(branch)), "",
 			func(ctx context.Context, session repository.Session) error {
@@ -650,7 +653,10 @@ func (a *app) confirmRebaseOf(moved string, branch repository.Branch) {
 // confirmForceCheckoutBranch asks before checking a branch out over work that
 // would be thrown away, as Lazygit's force checkout does.
 func (a *app) confirmForceCheckoutBranch(branch repository.Branch) {
-	if a.actionBusy || a.session == nil {
+	if a.session == nil {
+		return
+	}
+	if a.waitForProfessionalBranchConfirmation(branch, true) || a.actionBusy {
 		return
 	}
 	a.askConfirm(confirmRequest{

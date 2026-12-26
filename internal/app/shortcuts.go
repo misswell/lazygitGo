@@ -438,6 +438,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	a.onGlobalKey(bind, "global/section-previous", func() { a.cycleWorkspaceSection(-1) })
 
 	a.registerWorkspaceParityKeys(bind)
+	a.registerProfessionalMacParityKeys(bind)
 	a.registerGitCommands(bind)
 
 }

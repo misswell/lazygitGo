@@ -143,3 +143,21 @@ Go 测试二进制和 macOS 开发可执行文件均编译通过。仓库层 Tes
 - 设置、表格比较和定时任务使用独立标签。分支比较在专业布局尝试打开独立窗口，无法创建时回到嵌入页。表格比较支持 CSV、TSV 和 XLSX 第一张工作表。定时任务默认停用，仅支持运行期间显式开启的同步及受保护的快进更新。
 - 仍有差异。⌘B 打开分支页面，分支浮层和层级尚待对齐。变更选中色、待提交栏垂直位置、冲突提示横幅与参考有出入。解决冲突后需手动提交。没有可用的独立更新签名时使用发布页手工升级。
 - 第 22 轮全量中 18 个包通过，应用包有 21 个顶层用例失败。修复后第 23 轮专项 154 项通过，另复测其余 17 项，13 项通过。以上为开发过程记录，最终发布质量以对应提交的验证结果为准。
+
+## v0.1.3 逐页对照范围与待复核记录
+
+对照目标为本机可用的 UGit 5.56.0 Community 专业布局；参考端的历史实测见前文。下表记录本轮要求覆盖的操作、当前源码和测试入口，以及尚需核对的差异，并非声称本轮逐项实机通过。测试名称只表明仓库中存在相应用例；本次文档整理未执行测试、全量验收、公证或发布。目标版本为 macOS 预览候选，升级保持手动。
+
+| 页面与参考范围 | 操作和当前源码入口 | 差异与仍需验证 |
+| --- | --- | --- |
+| 仓库管理、分组、新建和恢复 | 从首页打开、新建和恢复；选择分组，选择是否初始化 README 和忽略规则，分别取消、失败和成功。`TestProfessionalHomeCompactEntriesAndRecentViews`、`TestProfessionalNewRepositorySavesGroupAndSelectedReadme`、`TestProfessionalRestoreOpensOnlySelectedLocations` | 对照首页入口、分组折叠与文件选择；确认已有文件、软链、回滚和普通新建路径。布局及真实文件副作用仍需逐项复测 |
+| 工作区网格与抽屉 | 切换网格及目录树，开关和调整抽屉，再切换页面与窗口宽度。`TestProfessionalCompactWorkspaceTreeAndGrid`、`TestProfessionalWideWorkspaceKeepsTreeChoiceAcrossPages` | 历史记录有窄栏位置与命中问题；当前源码改动后的尺寸、焦点、滚动和用户拖动保持待实机对照 |
+| 分支按钮、下拉与层级 | 点击分支按钮或 ⌘B，搜索并选择完整分支名；展开本地、远端层级，检查单击、双击、合并确认及取消。`TestProfessionalBranchSwitchAnchoredPopoverAndSelectedMerge`、`TestProfessionalBranchDrawerFoldersAndFullRefActions`、`TestProfessionalBranchDrawerNestedLocalAndRemoteRefs` | 对照按钮锚点、下拉、层级与焦点；目录不能成为之前选中分支的操作目标。真实检出与合并只在隔离仓库复测 |
+| 历史文件筛选、大小和详情 | 选择不同提交，切换文件类型、大小及列表/树形，打开文件差异再返回。`TestProfessionalHistoryFileTypeFilterInteraction`、`TestProfessionalHistorySizeSwitchRejectsLateCommitResult`、`TestParityHistoryFilePreviewRestoresSelectionAndScroll` | 旧结果不得覆盖新提交；大小不可用时保持明确状态。工具栏、窄窗更多菜单和原有高级筛选需对照与复测 |
+| 差异工具与标题 | 在变更中切换文件、统一/并排布局、上下差异和更多选项。`TestProfessionalDiffHeaderLayoutAndOptions`、`TestProfessionalDiffMetadataViewSwitchesFiles`、`TestProfessionalDiffMetadataConservativeCases` | 源码仅在可确认时显示编码和换行；二进制、缺失、超大、远程或不完整内容不得猜测。编码、左右换行、窄窗和参考端位置仍待实机对照，原差异工具必须可达 |
+| 冲突通栏与自动提交 | 在隔离仓库制造普通合并冲突，查看通栏、导航和解决方式；默认不勾选，再在恰好剩一个冲突时主动勾选并解决。`TestProfessionalConflictShellBannerAndNavigation`、`TestProfessionalMergeAutoRealCheckboxAndConflictResolution`、`TestProfessionalMergeAutoDefaultOffDoesNotCommit` | 仅支持可安全验证的本地 Git 普通合并，选项属于当前合并且默认关闭；钩子继续执行，不自动推送。索引、HEAD、合并状态或钩子无法验证时停止并手动检查提交。自动提交的真实窗口和失败回退仍须复测 |
+| 设置与提交模板 | ⌘, 打开独立设置标签，搜索并切换类别；编辑个人和仓库模板、保存或取消，测试空草稿和修订。`TestProfessionalSettingsNavigationAndSearchInteraction`、`TestProfessionalCommitTemplateResolutionAndPersistence`、`TestCommitTemplateEditedThenRestoredSurvivesMerge` | 个人回退、仓库优先，模板开关默认关闭；不能与提交格式校验混淆。检查切仓、已输入内容、合并消息、快捷键及经典布局，不把未验证的参考端细节称为一致 |
+| 定时任务 | 从首页或快捷键打开，新增、取消、开启、停止和删除；用受控本地仓库与 bare 远端检查失败和作用域。`TestParitySchedulePageScopeFormCancelDelete`、`TestParityScheduleLocalBareRemoteSafety`、`TestProfessionalScheduleListAndFormResponsive` | 任务默认停用，仅在应用运行时显式开启；同步和受保护的快进更新受实际能力限制。调度行为和窗口布局仍需实机对照 |
+| 表格比较 | 打开独立标签，选源和目标，比较 CSV、TSV、XLSX 并导出独立结果；检查缺失、取消、超限和窄窗。`TestParityTableComparePageRealFilesCompareExport`、`TestParityTableCompareXLSXWorkbook`、`TestParityTableCompareInputLimits`、`TestProfessionalTableCompareOrderAndNarrowFields` | 当前源码读取 XLSX 第一张工作表，导出独立副本；参考端格式、复杂文件、实际文件选择与原文件不变仍需复测 |
+
+经典布局及 SSH、容器、jj、工作树、分块暂存、钩子、恢复和其他高级入口继续保留并需回归。企业服务、TMR、SVN、外部服务以及依赖账号、服务器、插件或专门数据的配置未在本范围完成验证；不以本地模拟结果代替。全量测试、跨平台适用项、正式签名、公证、发布和下载校验均须按各自证据单独记录，当前不能宣称完整验收或像素级一致。

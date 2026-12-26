@@ -323,6 +323,10 @@ type appSettings struct {
 	// summaries are checked against. A summary that misses it is warned about,
 	// never blocked. A repository without an entry has no check.
 	CommitPatterns map[string]string `json:"commitPatterns,omitempty"`
+	// Commit templates are application preferences, never Git configuration.
+	CommitTemplatesEnabled    bool              `json:"commitTemplatesEnabled,omitempty"`
+	PersonalCommitTemplate    string            `json:"personalCommitTemplate,omitempty"`
+	RepositoryCommitTemplates map[string]string `json:"repositoryCommitTemplates,omitempty"`
 	// WorktreeSetups maps a repository root to what its new worktrees get.
 	WorktreeSetups map[string]worktreeSetup `json:"worktreeSetups,omitempty"`
 	// SmartSearchSkipDisabled turns off the folders skipped automatically, other

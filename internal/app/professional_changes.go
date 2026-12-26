@@ -45,9 +45,10 @@ func (a *app) professionalChangesView() {
 		})
 		a.professionalChangesFilterBadges()
 		ui.Show(live(func() bool { return a.review.mode }), a.reviewFilterRow)
-		ui.Show(live(func() bool { return a.snapshot.OperationState != nil }), a.operationContextView, func() {
-			ui.Show(live(func() bool { return hasConflictedFiles(a.snapshot.Files) }), a.conflictBanner)
-		})
+		ui.Show(live(func() bool {
+			return a.snapshot.OperationState != nil && (!a.mergeInProgress() || !hasConflictedFiles(a.snapshot.Files) ||
+				normalizeConflictActionStyle(a.settings.ConflictActionStyle) == conflictActionStyleGuided)
+		}), a.operationContextView)
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			a.professionalChangesBody(window)
 			a.professionalStashEntry()
@@ -120,14 +121,16 @@ func (a *app) professionalChangesWorkspace() {
 		}
 	}
 	autoWidth := func(available float32) float32 {
-		return max(float32(320), available-professionalDiffWidthDefault)
+		return max(float32(160), min(float32(320), available-260), available-professionalDiffWidthDefault)
 	}
 	host.Children(func() {
+		var applied float32
 		ui.Watch(live(func() float32 { return size.Get().Width }), func(available, _ float32) {
 			if a.professionalChangesWidthDragged || available <= 0 {
 				return
 			}
 			next := autoWidth(available)
+			applied = next
 			if a.professionalChangesPaneWidth != next {
 				a.professionalChangesPaneWidth = next
 				redraw()
@@ -137,9 +140,8 @@ func (a *app) professionalChangesWorkspace() {
 			if value <= 0 || a.professionalChangesWidthDragged {
 				return
 			}
-			if available := size.Get().Width; available > 0 {
-				expected := autoWidth(available)
-				if diff := value - expected; diff > 0.5 || diff < -0.5 {
+			if applied > 0 {
+				if diff := value - applied; diff > 0.5 || diff < -0.5 {
 					a.professionalChangesWidthDragged = true
 					redraw()
 				}
@@ -159,7 +161,7 @@ func (a *app) professionalRightPane() {
 			a.professionalStashOverlay()
 			return
 		}
-		a.professionalFileDetailsViewWithConflicts()
+		a.professionalDiffOrConflictDetails()
 	})
 }
 
@@ -243,11 +245,11 @@ func (a *app) professionalStashDetailPane() {
 
 func (a *app) professionalChangesBody(window *ui.Context) {
 	type layout struct {
-		empty, filtered, mergePresent      bool
-		pendingIndependent                 bool
-		mergeOpen, stagedOpen, workOpen    bool
-		undo                               string
-		mergeCount, stagedCount, workCount int
+		empty, filtered, mergePresent, merging bool
+		pendingIndependent                     bool
+		mergeOpen, stagedOpen, workOpen        bool
+		undo                                   string
+		mergeCount, stagedCount, workCount     int
 	}
 	ui.DynamicOn(live(func() layout {
 		sections := a.changeSectionsOf(a.changeRows)
@@ -259,6 +261,7 @@ func (a *app) professionalChangesBody(window *ui.Context) {
 			empty:              len(a.snapshot.Files) == 0,
 			filtered:           sections.mergeCount+sections.stagedCount+sections.changesCount == 0,
 			mergePresent:       sections.mergeBase >= 0,
+			merging:            a.mergeInProgress(),
 			pendingIndependent: a.professionalPendingIndependent(),
 			mergeOpen:          a.mergeExpanded,
 			stagedOpen:         a.stagedExpanded,
@@ -297,15 +300,9 @@ func (a *app) professionalChangesBody(window *ui.Context) {
 }
 
 func (a *app) professionalChangeSectionsBody(sections changeSections, window *ui.Context) {
-	// Conflicts keep the established merge/staged split and its short-window
-	// guarantees. The ordinary Changes page places unstaged work above the
-	// pending section, matching UGit's default order.
 	if sections.mergeBase >= 0 || !a.canMutateGitWorkspace() {
-		if sections.mergeBase >= 0 && a.canMutateGitWorkspace() && !a.settings.ClassicLayout {
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(6)).Children(func() {
-				a.professionalMergeStatus(sections)
-				a.changeSectionsBody(sections)
-			})
+		if sections.mergeBase >= 0 && a.mergeInProgress() && a.canMutateGitWorkspace() && !a.settings.ClassicLayout {
+			a.professionalConflictSections(sections)
 			return
 		}
 		a.changeSectionsBody(sections)

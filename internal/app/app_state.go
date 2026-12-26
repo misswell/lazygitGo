@@ -583,6 +583,7 @@ type app struct {
 	navPaneWidth          float32
 	professional          professionalShellState
 	professionalPending   professionalPendingState
+	professionalMergeAuto professionalMergeAutoState
 	professionalWorkspace professionalWorkspaceState
 	// professionalBranchSwitch is the professional layout's branch switcher
 	// overlay, shared by the header button and Cmd+B.
@@ -1139,6 +1140,8 @@ type app struct {
 	commitKeys    []string
 	commitKeysFor unsafe.Pointer
 	commitSummary string
+	// templateDraft tracks only automatically seeded commit text for this app.
+	templateDraft commitTemplateDraftSource
 	jjDraft       jjDraft
 	commitBody    string
 	commitAmend   bool

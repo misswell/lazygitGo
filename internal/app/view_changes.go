@@ -1639,11 +1639,15 @@ func (a *app) resolveConflictFile(file repository.File, current bool) {
 		side = tr("Use current")
 	}
 	a.confirmAttention("Resolve conflict", file.Path+"\n"+side, "This replaces the entire conflicted file with the chosen side and stages it. Manual resolutions in the file may be lost.", func() {
+		arm, armed := a.professionalMergeAutoArmForPath(file.Path)
+		var token repository.ResolvedMergeAutoCommit
 		a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
 			return runFileRecoveryMutation(ctx, session, file.Path, func() error {
-				return requireChangesSession(session).ResolveConflict(ctx, file, current)
+				var err error
+				token, err = a.professionalMergeAutoResolveConflict(ctx, session, file, current, arm, armed)
+				return err
 			})
-		}, nil)
+		}, func() { a.professionalMergeAutoAfterResolution(arm, armed, token) })
 	})
 }
 
@@ -1652,7 +1656,7 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
-	if a.professionalPendingIndependent() {
+	if a.professionalPendingIndependent() && !(stage && file.HasMergeConflicts) {
 		raw, ok := a.professionalSnapshotFile(file.Path)
 		if !ok {
 			raw = file
@@ -1679,15 +1683,21 @@ func (a *app) stageFile(file repository.File, stage bool) {
 	// the Changes list with its resolved content. Getting the original conflict
 	// back is the separate Restore unresolved action.
 	var mutationSerial uint64
+	var arm professionalMergeAutoArm
+	var armed bool
+	var token repository.ResolvedMergeAutoCommit
 	if stage && file.HasMergeConflicts {
 		mutationSerial = a.beginFileMutation()
+		arm, armed = a.professionalMergeAutoArmForPath(file.Path)
 	}
 	generation := a.generation
 	a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
 		if stage {
 			if file.HasMergeConflicts {
 				return runFileRecoveryMutation(ctx, session, file.Path, func() error {
-					return requireChangesSession(session).Stage(ctx, file)
+					var err error
+					token, err = a.professionalMergeAutoStageConflict(ctx, session, file, arm, armed)
+					return err
 				}, func() {
 					a.acceptFileMutation(mutationSerial, generation)
 				})
@@ -1696,6 +1706,7 @@ func (a *app) stageFile(file repository.File, stage bool) {
 		}
 		return requireChangesSession(session).Unstage(ctx, file)
 	}, func() {
+		a.professionalMergeAutoAfterResolution(arm, armed, token)
 		if stage {
 			a.notifyStaged([]repository.File{file}, func() { a.notifyUndoable(trf("Staged %s", file.Path)) })
 		} else {

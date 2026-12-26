@@ -62,6 +62,17 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 				}
 				<-started
 				release <- []string{root}
+				updated.pump(t, tt, "the selected folder to fill the path field", func() bool { return a.path == root })
+				field, ok := tt.AccessByRole(ui.RoleTextField, "Folder path")
+				if !ok || field.Value != root {
+					t.Fatalf("selected folder was not shown in the path field: %+v, found=%v", field, ok)
+				}
+				if a.state != stateEmpty || len(opener.opened) != 0 || a.editorOnlyWorkspace() {
+					t.Fatalf("selecting a folder opened it before confirmation: state=%v opened=%v", a.state, opener.opened)
+				}
+				if err := tt.Click("Open repository"); err != nil {
+					t.Fatalf("confirm the selected folder: %v", err)
+				}
 			case "recent card":
 				doubleClickAt(t, tt, root)
 			default:

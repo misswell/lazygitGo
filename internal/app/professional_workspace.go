@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	professionalWorkspaceTreeWidth      float32 = 246
+	professionalWorkspaceTreeWidth      float32 = 200
 	professionalWorkspacePathBarHeight  float32 = 30
 	professionalWorkspaceTableHeader    float32 = 30
 	professionalWorkspaceListRowHeight  float32 = 30
 	professionalWorkspaceTreeRowHeight  float32 = 26
 	professionalWorkspaceDirLimit               = 10000
 	professionalWorkspaceTreeRowLimit           = 10000
-	professionalWorkspaceGridCardWidth  float32 = 184
+	professionalWorkspaceGridCardWidth  float32 = 100
 	professionalWorkspaceGridCardHeight float32 = 88
 	professionalWorkspaceGridGap        float32 = 10
 	professionalWorkspaceTreeIndentStep float32 = 14
@@ -120,23 +120,26 @@ type professionalWorkspaceState struct {
 	truncated bool
 	token     uint64
 
-	sort       professionalWorkspaceSort
-	descending bool
-	viewMode   professionalWorkspaceViewMode
-	selected   int
-	gridRow    int
-	list       listState
-	orderDirty bool
+	sort           professionalWorkspaceSort
+	descending     bool
+	viewMode       professionalWorkspaceViewMode
+	selected       int
+	gridRow        int
+	gridColumns    int
+	focusSelection bool
+	list           listState
+	orderDirty     bool
 
 	statusSnapshot uint64
 	statusCount    int
 	statusFiles    map[string]repository.File
 	statusDirs     map[string]professionalWorkspaceStatus
 
-	treeOpen     bool
-	treeWidth    float32
-	tree         professionalWorkspaceTreeState
-	treeRevision int
+	treeOpen           bool
+	treeDefaultApplied bool
+	treeWidth          float32
+	tree               professionalWorkspaceTreeState
+	treeRevision       int
 }
 
 type professionalWorkspaceDirResult struct {
@@ -159,7 +162,7 @@ func (s *professionalWorkspaceState) resetForRepository(root string, generation 
 		generation:     generation,
 		session:        session,
 		sort:           professionalWorkspaceSortName,
-		viewMode:       professionalWorkspaceListView,
+		viewMode:       professionalWorkspaceGridView,
 		selected:       -1,
 		gridRow:        -1,
 		orderDirty:     true,
@@ -272,6 +275,21 @@ func (a *app) openParityWorkspace() {
 	redraw()
 }
 
+// The measured compact workspace opens with its tree. Other entry pages and
+// wider or very narrow windows keep their content space until the user asks.
+func (a *app) applyProfessionalWorkspaceTreeDefault() {
+	s := &a.professionalWorkspace
+	if s.treeDefaultApplied {
+		return
+	}
+	s.treeDefaultApplied = true
+	width := ui.Untrack(ui.Current().Size().Get).Width
+	s.treeOpen = width >= professionalHeaderTinyMaxWidth && width < professionalHeaderWideMinWidth
+	if s.treeOpen {
+		a.professional.auxPanel = professionalAuxNone
+	}
+}
+
 // professionalWorkspaceStartupAllowsBrowser keeps explicit start-page,
 // open-file and restored-editor launches on the editor.
 func (a *app) professionalWorkspaceStartupAllowsBrowser() bool {
@@ -301,15 +319,10 @@ func (a *app) toggleParityDirectory() {
 	}
 	a.syncProfessionalWorkspaceIdentity()
 	s := &a.professionalWorkspace
-	if !s.active || a.workspaceTab != sectionCode {
-		s.active = true
-		a.setWorkspaceTab(sectionCode)
-		if !s.loaded && !s.loading {
-			a.requestProfessionalWorkspaceDir(s.path, false)
-		}
-	}
+	s.treeDefaultApplied = true
 	s.treeOpen = !s.treeOpen
 	if s.treeOpen {
+		a.professional.auxPanel = professionalAuxNone
 		if s.treeWidth <= 0 {
 			s.treeWidth = professionalWorkspaceTreeWidth
 		}
@@ -328,6 +341,10 @@ func (a *app) toggleParityDirectory() {
 }
 
 func (a *app) requestProfessionalWorkspaceDir(relative string, keepSelection bool) {
+	a.requestProfessionalWorkspaceDirSelected(relative, keepSelection, "")
+}
+
+func (a *app) requestProfessionalWorkspaceDirSelected(relative string, keepSelection bool, requestedPath string) {
 	if a.state != stateReady || a.snapshot.Root == "" {
 		return
 	}
@@ -339,7 +356,8 @@ func (a *app) requestProfessionalWorkspaceDir(relative string, keepSelection boo
 	if a.syncProfessionalWorkspaceIdentity() {
 		relative = s.path
 	}
-	selectedPath := ""
+	selectedPath := requestedPath
+	s.focusSelection = requestedPath != ""
 	if keepSelection && s.selected >= 0 && s.selected < len(s.ordered) {
 		selectedPath = s.ordered[s.selected].Path
 	}
@@ -401,13 +419,23 @@ func (a *app) requestProfessionalWorkspaceDir(relative string, keepSelection boo
 					}
 				}
 			}
-			if s.selected < 0 && len(s.ordered) > 0 {
+			if s.viewMode == professionalWorkspaceListView && s.selected < 0 && len(s.ordered) > 0 {
 				s.selected = 0
 			}
-			if s.viewMode == professionalWorkspaceGridView && s.gridRow < 0 && len(s.ordered) > 0 {
-				s.gridRow = 0
+			if s.viewMode == professionalWorkspaceGridView {
+				s.gridRow = -1
+				if s.selected >= 0 {
+					s.gridRow = s.selected / max(s.gridColumns, 1)
+				}
+				s.list.Selected = &s.gridRow
+				s.list.Choose(s.gridRow)
+			} else {
+				s.list.Selected = &s.selected
+				s.list.Choose(s.selected)
 			}
-			s.list.Choose(s.selected)
+			if requestedPath != "" {
+				s.list.ScrollIntoView(*s.list.Selected)
+			}
 			return a.workspaceTab == sectionCode && s.active
 		})
 	}()
@@ -479,7 +507,7 @@ func (a *app) requestProfessionalWorkspaceTreeDir(relative string) {
 			if err != nil {
 				s.tree.errors[relative] = safeError(err)
 				a.rebuildProfessionalWorkspaceTreeRows()
-				return s.treeOpen && a.workspaceTab == sectionCode && s.active
+				return s.treeOpen
 			}
 			if s.tree.children == nil {
 				s.tree.children = map[string][]professionalWorkspaceEntry{}
@@ -487,7 +515,7 @@ func (a *app) requestProfessionalWorkspaceTreeDir(relative string) {
 			s.tree.children[relative] = result.Entries
 			delete(s.tree.errors, relative)
 			a.rebuildProfessionalWorkspaceTreeRows()
-			return s.treeOpen && a.workspaceTab == sectionCode && s.active
+			return s.treeOpen
 		})
 	}()
 }
@@ -530,14 +558,14 @@ func (a *app) rebuildProfessionalWorkspaceTreeRows() {
 			return strings.ToLower(children[i].Name) < strings.ToLower(children[j].Name)
 		})
 		for _, entry := range children {
-			if !entry.IsDir || len(rows) >= professionalWorkspaceTreeRowLimit {
+			if len(rows) >= professionalWorkspaceTreeRowLimit {
 				continue
 			}
 			expanded := s.tree.expanded[entry.Path]
 			rows = append(rows, professionalWorkspaceTreeRow{
 				Entry: entry, Depth: depth, Expanded: expanded, Loading: s.tree.loading[entry.Path],
 			})
-			if expanded {
+			if entry.IsDir && expanded {
 				walk(entry.Path, depth+1)
 			}
 		}
@@ -569,11 +597,39 @@ func (a *app) toggleProfessionalWorkspaceTreeDir(relative string) {
 }
 
 func (a *app) openProfessionalWorkspaceTreeEntry(row professionalWorkspaceTreeRow) {
+	a.openParityWorkspace()
 	if row.Root {
 		a.navigateProfessionalWorkspace("")
 		return
 	}
 	if !row.Entry.IsDir {
+		parent := path.Dir(row.Entry.Path)
+		if parent == "." {
+			parent = ""
+		}
+		s := &a.professionalWorkspace
+		if s.path == parent && s.loaded {
+			for i, entry := range s.ordered {
+				if entry.Path == row.Entry.Path {
+					s.selected = i
+					s.focusSelection = true
+					chosen := i
+					if s.viewMode == professionalWorkspaceGridView {
+						chosen = i / max(s.gridColumns, 1)
+						s.gridRow = chosen
+						s.list.Selected = &s.gridRow
+					} else {
+						s.list.Selected = &s.selected
+					}
+					s.list.Choose(chosen)
+					s.list.ScrollIntoView(chosen)
+					redraw()
+					return
+				}
+			}
+		}
+		a.requestProfessionalWorkspaceDirSelected(parent, false, row.Entry.Path)
+		redraw()
 		return
 	}
 	s := &a.professionalWorkspace
@@ -726,8 +782,8 @@ func (a *app) setProfessionalWorkspaceViewMode(mode professionalWorkspaceViewMod
 	}
 	s.viewMode = mode
 	s.list.Key = nil
-	if mode == professionalWorkspaceGridView {
-		s.gridRow = 0
+	if mode == professionalWorkspaceGridView && s.selected < 0 {
+		s.gridRow = -1
 	}
 	redraw()
 }
@@ -864,11 +920,8 @@ func (a *app) sortProfessionalWorkspaceEntries() {
 			}
 		}
 	}
-	if s.selected < 0 && len(ordered) > 0 {
+	if s.viewMode == professionalWorkspaceListView && s.selected < 0 && len(ordered) > 0 {
 		s.selected = 0
-	}
-	if s.viewMode == professionalWorkspaceGridView && s.gridRow < 0 && len(ordered) > 0 {
-		s.gridRow = 0
 	}
 }
 
@@ -949,19 +1002,8 @@ func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorks
 func (a *app) professionalWorkspaceView() {
 	a.syncProfessionalWorkspaceForView()
 	a.ensureProfessionalWorkspaceLoaded()
-	s := &a.professionalWorkspace
-	ui.DynamicOn(live(func() bool { return s.treeOpen }), func(open bool) {
-		if open {
-			ui.Row().Style(st.Grow(1), st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0), st.Align(st.Stretch)).Children(func() {
-				a.professionalWorkspaceTreePane()
-				ui.Column().Style(st.Grow(1), st.Basis(0), st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0),
-					st.Padding(10, 20, 10, 20)).Children(a.professionalWorkspaceMain)
-			})
-			return
-		}
-		ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0),
-			st.Padding(10, 20, 10, 20)).Children(a.professionalWorkspaceMain)
-	})
+	ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0),
+		st.Padding(10, 20, 10, 20)).Children(a.professionalWorkspaceMain)
 }
 
 func (a *app) ensureProfessionalWorkspaceLoaded() {
@@ -975,7 +1017,7 @@ func (a *app) ensureProfessionalWorkspaceLoaded() {
 func (a *app) professionalWorkspaceMain() {
 	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0)).Children(func() {
 		a.professionalWorkspacePathBar()
-		a.professionalWorkspaceTableHeader()
+		ui.Show(live(func() bool { return a.professionalWorkspace.viewMode == professionalWorkspaceListView }), a.professionalWorkspaceTableHeader)
 		ui.Show(liveBool(func() bool { return a.professionalWorkspace.truncated }), func() {
 			ui.Text(trf("Showing the first %d entries in this folder", professionalWorkspaceDirLimit)).
 				Style(smallText(1), st.TextColor(st.Palette.Warning), st.Padding(2, 8))
@@ -1007,14 +1049,6 @@ func (a *app) professionalWorkspacePathBar() {
 		flatIconButton("Refresh", "Refresh", refreshIcon, 14, 4,
 			func() bool { return s.loading }, a.refreshProfessionalWorkspace).
 			Style(st.Width(40), st.Height(30), st.NoShrink(true))
-		flatToggleIconButton("Grid view", "Grid view", heatGridIcon, 14, 4,
-			func() bool { return s.viewMode == professionalWorkspaceGridView },
-			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceGridView) }).
-			Style(st.Width(40), st.Height(30), st.NoShrink(true))
-		flatToggleIconButton("List view", "List view", contributorListIcon, 14, 4,
-			func() bool { return s.viewMode == professionalWorkspaceListView },
-			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceListView) }).
-			Style(st.Width(40), st.Height(30), st.NoShrink(true))
 		editor := navButtonBase().Label(tr("Editor")).Tooltip(tr("Open in editor"))
 		editor.Style(st.Height(30), st.Padding(0, 8), st.NoShrink(true), st.Align(st.Center), st.Justify(st.Center),
 			st.Gap(4), st.Hover(st.Background(st.Palette.SurfaceHover)))
@@ -1023,6 +1057,14 @@ func (a *app) professionalWorkspacePathBar() {
 			ui.Icon(fileCodeIcon).Style(st.FontSize(13), st.TextColor(st.Palette.Text))
 			ui.Text(tr("Editor")).Style(st.SingleLine(true))
 		})
+		flatToggleIconButton("Grid view", "Grid view", heatGridIcon, 14, 4,
+			func() bool { return s.viewMode == professionalWorkspaceGridView },
+			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceGridView) }).
+			Style(st.Width(40), st.Height(30), st.NoShrink(true))
+		flatToggleIconButton("List view", "List view", contributorListIcon, 14, 4,
+			func() bool { return s.viewMode == professionalWorkspaceListView },
+			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceListView) }).
+			Style(st.Width(40), st.Height(30), st.NoShrink(true))
 	})
 }
 
@@ -1137,6 +1179,7 @@ func (a *app) professionalWorkspaceList() {
 	s := &a.professionalWorkspace
 	services := currentServices()
 	s.list.Selected = &s.selected
+	s.list.RowHighlighted = nil
 	s.list.Key = nil
 	s.list.KeepPlace = true
 	s.list.Chosen = func(index int) { s.selected = index }
@@ -1153,6 +1196,10 @@ func (a *app) professionalWorkspaceList() {
 			a.professionalWorkspaceListRow(item, row, services)
 		})
 	list.Label(tr("Workspace files")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0), st.Gap(0))
+	if s.focusSelection && s.selected >= 0 {
+		s.list.ScrollIntoView(s.selected)
+		s.focusSelection = false
+	}
 	list.OnActivate(safeEvent(func(entry professionalWorkspaceEntry) {
 		handler(func() { a.openProfessionalWorkspaceEntry(entry) })()
 	}))
@@ -1227,7 +1274,12 @@ func (a *app) professionalWorkspaceGrid() {
 			columns := int((width + professionalWorkspaceGridGap) / (professionalWorkspaceGridCardWidth + professionalWorkspaceGridGap))
 			return max(1, min(columns, 8))
 		}), func(columns int) {
+			s.gridColumns = columns
+			if s.selected >= 0 {
+				s.gridRow = s.selected / columns
+			}
 			s.list.Selected = &s.gridRow
+			s.list.RowHighlighted = func(int) bool { return false }
 			s.list.Key = nil
 			s.list.KeepPlace = true
 			s.list.Chosen = func(row int) {
@@ -1252,6 +1304,11 @@ func (a *app) professionalWorkspaceGrid() {
 					a.professionalWorkspaceGridRow(row, listed, columns, services)
 				})
 			list.Label(tr("Workspace files")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0), st.Gap(0))
+			list.SelectionColor(st.Transparent)
+			if s.focusSelection && s.selected >= 0 {
+				s.list.ScrollIntoView(s.gridRow)
+				s.focusSelection = false
+			}
 			list.OnActivate(safeEvent(func(row professionalWorkspaceGridRow) {
 				handler(func() {
 					if s.selected >= 0 && s.selected < len(s.ordered) {
@@ -1282,7 +1339,7 @@ func (a *app) professionalWorkspaceGridCard(entry professionalWorkspaceEntry, in
 	card := ui.ButtonBase().Label(entry.Name).Tooltip(entry.Path)
 	card.Style(st.Width(professionalWorkspaceGridCardWidth), st.Height(professionalWorkspaceGridCardHeight),
 		st.Padding(8), st.Gap(6), st.Align(st.Center), st.Justify(st.Center), st.BorderWidth(1),
-		st.BorderColor(st.Palette.Border), cornerRadius(4), st.Background(st.Palette.Surface),
+		st.BorderColor(st.Transparent), cornerRadius(4), st.Background(st.Transparent),
 		st.Hover(st.Background(st.Palette.SurfaceHover)), st.Dynamic(func() st.Attr {
 			trackUI()
 			if selected() {
@@ -1304,15 +1361,18 @@ func (a *app) professionalWorkspaceGridCard(entry professionalWorkspaceEntry, in
 		a.professionalWorkspaceEntryMenu(m, entry, services)
 	}))
 	card.Children(func() {
-		if entry.IsDir {
-			ui.Icon(folderIcon).Style(st.FontSize(28), st.TextColor(st.Palette.Accent))
-		} else {
-			fileTypeMark(entry.Path, 28, selected)
-		}
-		ui.Text(entry.Name).Style(st.SingleLine(true), st.MaxWidth(st.Percent(100)), st.TextAlign(st.Center))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Justify(st.Center), st.Gap(6)).Children(func() {
+			if entry.IsDir {
+				ui.Icon(folderIcon).Style(st.FontSize(28), st.TextColor(st.Palette.Accent))
+			} else {
+				fileTypeMark(entry.Path, 28, selected)
+			}
+			ui.Text(entry.Name).Style(st.Width(st.Fill), st.MinWidth(0), st.SingleLine(true), st.TextAlign(st.Center)).Tooltip(entry.Name)
+		})
 		if entry.Status != professionalWorkspaceStatusNone {
-			ui.Text(tr(entry.Status.label())).Style(smallText(1),
-				themed(func(t *ui.Theme) st.Attr { return st.TextColor(professionalWorkspaceStatusColor(t, entry.Status)) }))
+			ui.Box().Label(tr(entry.Status.label())).Tooltip(tr(entry.Status.label())).PassThrough(true).
+				Style(st.Position(st.Absolute), st.Top(5), st.Right(5), st.Width(8), st.Height(8), cornerRadius(4),
+					themed(func(t *ui.Theme) st.Attr { return st.Background(professionalWorkspaceStatusColor(t, entry.Status)) }))
 		}
 	})
 }
@@ -1323,7 +1383,7 @@ func (a *app) professionalWorkspaceTreePane() {
 	if width <= 0 {
 		width = professionalWorkspaceTreeWidth
 	}
-	ui.Column().Style(st.Width(width), st.NoShrink(true), st.Height(st.Fill), st.MinHeight(0),
+	ui.Column().Role(ui.RoleRegion).Label(tr("Directory tree")).Style(st.Width(width), st.NoShrink(true), st.Height(st.Fill), st.MinHeight(0),
 		st.Background(st.Palette.Surface), st.BorderWidth(0, 1, 0, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 		ui.Row().Style(st.Width(st.Fill), st.Height(34), st.MinHeight(34), st.Align(st.Center), st.Padding(0, 8),
 			st.Gap(6), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
@@ -1404,7 +1464,7 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 	}
 	ui.Row().Style(st.Width(st.Fill), st.Height(professionalWorkspaceTreeRowHeight), st.Align(st.Center),
 		st.Padding(0, 6, 0, 6+float32(row.Depth)*professionalWorkspaceTreeIndentStep), st.Gap(4)).Children(func() {
-		if !row.Root {
+		if !row.Root && row.Entry.IsDir {
 			icon := chevronRightIcon
 			if row.Expanded {
 				icon = chevronDownIcon
@@ -1415,8 +1475,11 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 		}
 		if row.Root {
 			ui.Icon(folderOpenIcon).Style(st.FontSize(14), st.TextColor(st.Palette.Accent), st.NoShrink(true))
-		} else {
+		} else if row.Entry.IsDir {
 			ui.Icon(folderIcon).Style(st.FontSize(14), st.TextColor(st.Palette.Accent), st.NoShrink(true))
+		} else {
+			ui.Box().Style(st.Width(20), st.NoShrink(true))
+			fileTypeMark(row.Entry.Path, 14, func() bool { return false })
 		}
 		ui.Text(label).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true)).Tooltip(row.Entry.Path)
 		if row.Loading {

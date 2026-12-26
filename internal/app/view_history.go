@@ -71,6 +71,9 @@ func (a *app) confirmAbortOperation() {
 		confirmLabel: "Abort",
 		destructive:  true,
 		run: func() {
+			// An opt-in belongs to the interrupted merge, even if a later merge
+			// happens to use the same repository and parent commits.
+			a.professionalMergeAuto = professionalMergeAutoState{}
 			a.beginRepositoryActionMessage(trf("Aborted the %s", operation), "",
 				func(ctx context.Context, session repository.Session) error {
 					return driveOperation(ctx, session, repository.OperationActionAbort, expected)
@@ -547,6 +550,9 @@ func (a *app) historyView() {
 		return
 	}
 	a.loadHistoryQuickAuthors()
+	options := newProfessionalHistoryDetailOptions(a)
+	ui.OnCleanup(safeEvent0(options.close))
+	detail := func() { a.historyCommitDetailPane(options) }
 	splitPercent, _ := a.historyViewPanePercent()
 	window := ui.Current().Size()
 	ui.Watch(window.Get, func(_, _ ui.Size) {
@@ -566,8 +572,15 @@ func (a *app) historyView() {
 	// reference the graph and commit list take 765 DIP and the commit detail
 	// takes the rest. The lane splitter stays draggable without wrapping
 	// either side in an island card.
-	collapsiblePaneSplitPercentLane(splitPercent, &a.workspacePaneCollapsed[sectionHistory],
-		"Expand list pane", a.historyListPane, a.historyCommitDetailPane)
+	ui.DynamicOn(live(func() bool { return a.commitDetailsLayout == commitDetailsTopBottom }), func(vertical bool) {
+		if vertical {
+			collapsiblePaneSplitVertical(&a.commitFilesHeight, &a.workspacePaneCollapsed[sectionHistory],
+				"Expand list pane", a.historyListPane, detail)
+			return
+		}
+		collapsiblePaneSplitPercentLane(splitPercent, &a.workspacePaneCollapsed[sectionHistory],
+			"Expand list pane", a.historyListPane, detail)
+	})
 }
 
 func (a *app) historyListPane() {

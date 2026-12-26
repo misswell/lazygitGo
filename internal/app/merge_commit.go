@@ -46,6 +46,7 @@ func (a *app) seedMergeMessage() {
 		return
 	}
 	a.mergeSeededFor = state.IncomingSHA
+	a.discardUntouchedCommitTemplate()
 	if strings.TrimSpace(a.commitSummary) != "" || strings.TrimSpace(a.commitBody) != "" {
 		return
 	}

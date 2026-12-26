@@ -706,19 +706,22 @@ func (a *app) afterKeyboardFrame() {
 		}
 	}
 	a.restoreChangesListFocus(current)
-	if vanished && a.keyboardFocusVisible && a.keyboardFocus == "" && !a.clickPending {
+	if vanished && a.keyboardFocus == "" && !a.clickPending {
 		// The button that had the focus went away with what it did, as Restore
 		// diff view does with the whole-window diff: the stop nearest to where
 		// it was takes the focus, so Tab goes on from there rather than from
-		// the window's first control. Only after a keyboard press: a click
-		// leaves the focus to what it opened.
+		// the window's first control. A pending click still chooses its own
+		// target; a later layout change retains the previous focus modality.
+		ring := a.keyboardFocusVisible
 		a.clickX, a.clickY = lost.X+lost.W/2, lost.Y+lost.H/2
 		a.focusNearestToClick()
-		// This focus came from a keyboard action, not a click on plain
-		// space, so it is ordinary text focus if it takes text.
-		a.blankFocus = ui.Element{}
-		a.keyboardFocusVisible = true
-		a.restoreQuietRing()
+		a.keyboardFocusVisible = ring
+		if ring {
+			// Keyboard-origin focus takes text normally; pointer-origin
+			// settlement keeps its quiet-focus bookkeeping.
+			a.blankFocus = ui.Element{}
+			a.restoreQuietRing()
+		}
 	}
 	a.focusPendingPane(true)
 }

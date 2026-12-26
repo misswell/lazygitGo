@@ -31,24 +31,29 @@ func (e remoteBranchEntry) ref() string { return e.remote.Name + "/" + e.branch.
 // branchGroups keeps the rows of both lists until the snapshot, the search or
 // the filter changes them.
 type branchGroups struct {
-	valid       bool
-	seq         uint64
-	search      string
-	version     int
-	locals      []int // indices into the snapshot's branches; negative for a folder
-	folders     []branchFolder
-	shown       int // local branches listed, folded ones included
-	remotes     []remoteBranchEntry
-	remoteTotal int
+	valid                  bool
+	seq                    uint64
+	search                 string
+	version                int
+	locals                 []int // indices into the snapshot's branches; negative for a folder
+	folders                []branchFolder
+	shown                  int // local branches listed, folded ones included
+	remotes                []remoteBranchEntry
+	remoteTotal            int
+	professionalRemoteRows []professionalRemoteBranchRow
 }
 
 // branchLists are the branches both lists show now.
 func (a *app) branchLists() *branchGroups {
 	cache := &a.branchGroupsCache
-	if cache.valid && cache.seq == a.snapshotSeq && cache.search == a.branchSearch && cache.version == a.branchRowsVersion {
+	cacheSearch := a.branchSearch
+	if a.professionalBranchDrawer() {
+		cacheSearch += "\x00professional-drawer"
+	}
+	if cache.valid && cache.seq == a.snapshotSeq && cache.search == cacheSearch && cache.version == a.branchRowsVersion {
 		return cache
 	}
-	cache.valid, cache.seq, cache.search, cache.version = true, a.snapshotSeq, a.branchSearch, a.branchRowsVersion
+	cache.valid, cache.seq, cache.search, cache.version = true, a.snapshotSeq, cacheSearch, a.branchRowsVersion
 	filter := a.branchListFilterApplied
 	cache.locals = cache.locals[:0]
 	for _, source := range a.visibleBranches() {
@@ -74,7 +79,16 @@ func (a *app) branchLists() *branchGroups {
 		}
 	}
 	a.sortBranchGroups(cache)
-	a.arrangeLocalBranches(cache)
+	if a.professionalBranchDrawer() && strings.TrimSpace(a.branchSearch) == "" && !filter.active() {
+		a.arrangeProfessionalDrawerBranches(cache)
+	} else {
+		a.arrangeLocalBranches(cache)
+	}
+	if a.professionalBranchDrawer() {
+		cache.professionalRemoteRows = a.buildProfessionalRemoteBranchRows(cache.remotes)
+	} else {
+		cache.professionalRemoteRows = nil
+	}
 	return cache
 }
 
@@ -90,6 +104,18 @@ func (a *app) branchAt(row int) (repository.Branch, bool) {
 // branchRemoteAt is the remote branch on row of the remote list.
 func (a *app) branchRemoteAt(row int) (remoteBranchEntry, bool) {
 	remotes := a.branchLists().remotes
+	if a.professionalBranchDrawer() {
+		rows := a.professionalRemoteBranchRows()
+		if row < 0 || row >= len(rows) || rows[row].folder {
+			return remoteBranchEntry{}, false
+		}
+		for _, entry := range remotes {
+			if entry.ref() == rows[row].ref {
+				return entry, true
+			}
+		}
+		return remoteBranchEntry{}, false
+	}
 	if row < 0 || row >= len(remotes) {
 		return remoteBranchEntry{}, false
 	}
@@ -117,6 +143,11 @@ func (a *app) selectBranchRow(row int) {
 	// A folder takes the highlight and leaves the page on the branch it shows.
 	if _, folder := a.branchFolderAt(row); folder {
 		a.selectedBranchRow, a.branchRemoteSel = row, -1
+		if a.professionalBranchDrawer() {
+			// A folder is not a ref. Do not let keyboard actions act on the
+			// previously selected branch while the folder has the highlight.
+			a.selectedBranch, a.selectedRemoteRef = -1, ""
+		}
 		return
 	}
 	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
@@ -161,6 +192,13 @@ func (a *app) chooseRemoteBranchRow(row int) {
 func (a *app) selectBranchRemoteRow(row int) {
 	entry, ok := a.branchRemoteAt(row)
 	if !ok {
+		if a.professionalBranchDrawer() {
+			rows := a.professionalRemoteBranchRows()
+			if row >= 0 && row < len(rows) && rows[row].folder {
+				a.selectedBranchRow, a.selectedBranch, a.branchRemoteSel = -1, -1, row
+				a.selectedRemoteRef = ""
+			}
+		}
 		return
 	}
 	a.selectedBranchRow, a.selectedBranch, a.branchRemoteSel = -1, -1, row
@@ -174,17 +212,31 @@ func (a *app) selectBranchRemoteRow(row int) {
 func (a *app) syncBranchRow() {
 	lists := a.branchLists()
 	if a.selectedRemoteRef != "" {
-		for row, entry := range lists.remotes {
-			if entry.ref() == a.selectedRemoteRef {
-				a.selectedBranchRow, a.selectedBranch, a.branchRemoteSel = -1, -1, row
+		if a.professionalBranchDrawer() {
+			for row, item := range a.professionalRemoteBranchRows() {
+				if !item.folder && item.ref == a.selectedRemoteRef {
+					a.selectedBranchRow, a.selectedBranch, a.branchRemoteSel = -1, -1, row
+					return
+				}
+			}
+			if _, ok := a.chosenTrackingBranch(); ok {
+				a.selectedBranchRow, a.branchRemoteSel = -1, -1
 				return
 			}
+			a.selectedRemoteRef = ""
+		} else {
+			for row, entry := range lists.remotes {
+				if entry.ref() == a.selectedRemoteRef {
+					a.selectedBranchRow, a.selectedBranch, a.branchRemoteSel = -1, -1, row
+					return
+				}
+			}
+			if _, ok := a.chosenTrackingBranch(); ok {
+				a.selectedBranchRow, a.branchRemoteSel = -1, -1
+				return
+			}
+			a.selectedRemoteRef = ""
 		}
-		if _, ok := a.chosenTrackingBranch(); ok {
-			a.selectedBranchRow, a.branchRemoteSel = -1, -1
-			return
-		}
-		a.selectedRemoteRef = ""
 	} else if a.selectedBranch >= 0 {
 		for row, source := range lists.locals {
 			if source == a.selectedBranch {
@@ -192,7 +244,7 @@ func (a *app) syncBranchRow() {
 				return
 			}
 		}
-		if a.selectedBranch < len(a.snapshot.Branches) && (a.branchListFilterApplied.active() || a.branchesGrouped()) {
+		if a.selectedBranch < len(a.snapshot.Branches) && (a.branchListFilterApplied.active() || a.branchesGrouped() || a.professionalBranchDrawer()) {
 			a.selectedBranchRow, a.branchRemoteSel = -1, -1
 			return
 		}
@@ -201,7 +253,11 @@ func (a *app) syncBranchRow() {
 	case slices.ContainsFunc(lists.locals, func(source int) bool { return source >= 0 }):
 		a.selectBranchRow(slices.IndexFunc(lists.locals, func(source int) bool { return source >= 0 }))
 	case len(lists.remotes) > 0:
-		a.selectBranchRemoteRow(0)
+		row := 0
+		if a.professionalBranchDrawer() {
+			row = slices.IndexFunc(a.professionalRemoteBranchRows(), func(item professionalRemoteBranchRow) bool { return !item.folder })
+		}
+		a.selectBranchRemoteRow(row)
 	default:
 		a.selectBranchRow(-1)
 	}
@@ -358,11 +414,22 @@ func (a *app) branchListsPane() {
 			a.branchGroupCollapsed[0] && !searching, a.branchGroupCollapsed[1] && !searching, bare}
 	}), func(l layout) {
 		local := func() { a.localBranchGroup(l.localFolded) }
-		remote := func() { a.remoteBranchGroup(l.remoteFolded) }
+		remote := func() {
+			if a.professionalBranchDrawer() {
+				a.professionalRemoteBranchGroup(l.remoteFolded)
+			} else {
+				a.remoteBranchGroup(l.remoteFolded)
+			}
+		}
 		column := s.Of(s.Grow(1), s.MinHeight(0), s.Gap(8))
 		switch {
 		case l.hasLocal && l.hasRemote && !l.localFolded && !l.remoteFolded:
-			paneSplitVerticalInCard(&a.branchLocalHeight, local, remote).Style(s.Grow(1), s.MinHeight(0))
+			if a.professionalBranchDrawer() {
+				paneSplitLimited(0, 0, &a.branchLocalHeight, true, false, 160, true, local, remote).
+					Style(s.Grow(1), s.MinHeight(0))
+			} else {
+				paneSplitVerticalInCard(&a.branchLocalHeight, local, remote).Style(s.Grow(1), s.MinHeight(0))
+			}
 		case l.hasLocal && l.hasRemote:
 			ui.Column().Style(column).Children(func() {
 				local()
@@ -413,6 +480,24 @@ func (a *app) localBranchGroup(folded bool) {
 				a.showRenameForm = false
 			}
 			list := a.keyboardList(&a.branchList, locals, func(item localBranchItem) localBranchItem { return item }, a.localBranchRow)
+			if a.professionalBranchDrawer() {
+				// Pointer activation is handled on the row, where nested controls
+				// actually receive the press. Enter is handled separately below.
+				list.OnActivate(safeEvent(func(localBranchItem) {}))
+				list.Element.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
+					if key.Mods != 0 || key.Key != ui.KeyEnter || a.settings.DisableShortcuts || a.branchSelectionMode {
+						return false
+					}
+					handler(func() {
+						if folder, ok := a.branchFolderAt(a.selectedBranchRow); ok {
+							a.toggleProfessionalBranchFolder(folder)
+						} else if branch, ok := a.branchAt(a.selectedBranchRow); ok {
+							a.activateProfessionalDrawerBranch(branch)
+						}
+					})()
+					return true
+				}))
+			}
 			list.Style(s.Grow(1), s.MinHeight(0))
 			if batch {
 				// Checked rows are tinted, so batch mode spaces them apart.
@@ -440,7 +525,7 @@ type localBranchItem struct {
 
 func (a *app) localBranchItem(branch repository.Branch) localBranchItem {
 	item := localBranchItem{Branch: branch, pinned: a.branchPinned(branch.Name)}
-	if prefix := branchPrefix(branch.Name); prefix != "" && !item.pinned && a.branchesGrouped() {
+	if prefix := branchPrefix(branch.Name); prefix != "" && !item.pinned && (a.branchesGrouped() || a.professionalBranchDrawer()) {
 		item.foldered = slices.ContainsFunc(a.branchLists().folders, func(f branchFolder) bool { return f.name == prefix })
 	}
 	item.squashed = a.squashMergedInto(branch.Name)
@@ -471,11 +556,18 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 	// The item says what the row is: a list row follows its item, not the
 	// lists, which it must not read while drawing.
 	if folder := item.folder; folder.name != "" {
+		if a.professionalBranchDrawer() {
+			a.professionalBranchFolderRow(folder, row)
+			return
+		}
 		a.branchFolderRow(folder, row)
 		return
 	}
 	services := currentServices()
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+	if a.professionalBranchDrawer() {
+		element.Style(s.Padding(3, 6))
+	}
 	tintChecked(row, func() bool { return a.branchSelectionMode && a.branchSelection[branch.Name] })
 	element.Children(func() {
 		a.branchSelectionCheckbox(func() bool { return a.branchSelection[branch.Name] }, func() {
@@ -483,13 +575,25 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		})
 		name := branchDisplay(branch)
 		if item.foldered {
-			ui.Box().Style(s.Width(12), s.NoShrink(true))
-			name = strings.TrimPrefix(name, branchPrefix(branch.Name)+"/")
+			depth := 1
+			if a.professionalBranchDrawer() {
+				depth = strings.Count(branch.Name, "/")
+				if at := strings.LastIndex(name, "/"); at >= 0 {
+					name = name[at+1:]
+				}
+			} else {
+				name = strings.TrimPrefix(name, branchPrefix(branch.Name)+"/")
+			}
+			ui.Box().Style(s.Width(float32(12*depth)), s.NoShrink(true))
 		}
 		// Every branch has the branch mark; the checked-out one's is green, as
 		// the dot in the title bar, and on the chosen row it takes the
 		// highlight's text colour so it stays clear of the fill.
-		mark := ui.Icon(branchIcon).Style(s.FontSize(13), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
+		markIcon := branchIcon
+		if branch.Head && a.professionalBranchDrawer() {
+			markIcon = menuCheckIcon
+		}
+		mark := ui.Icon(markIcon).Style(s.FontSize(13), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
 			switch {
 			case row.Selected():
 				return s.TextColor(t.AccentText)
@@ -548,12 +652,37 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 			behindCountView(n, branch, ink(s.Palette.Warning), size)
 		}
 	})
+	secondPress := false
+	if a.professionalBranchDrawer() {
+		row.Element().ObserveInput(safeEvent(func(event ui.InputEvent) {
+			if event.Kind != ui.InputPointerDown || event.Button != 0 {
+				return
+			}
+			secondPress = event.Clicks >= 2
+			if event.Clicks == 2 && a.professionalBranchSwitch.doubleClickSwitch && !a.branchSelectionMode {
+				handler(func() {
+					if shown, ok := a.branchAt(row.Index()); !ok || shown.Name != branch.Name {
+						return
+					}
+					a.branchList.chooseRow(row.Index())
+					a.activateProfessionalDrawerBranch(branch)
+				})()
+			}
+		}))
+	}
 	// In batch mode a click anywhere on the row checks it.
 	element.OnClick(handler(func() {
+		if a.professionalBranchDrawer() {
+			if shown, ok := a.branchAt(row.Index()); !ok || shown.Name != branch.Name {
+				return
+			}
+		}
 		a.branchList.chooseRow(row.Index())
 		a.branchList.Focus()
 		if a.branchSelectionMode {
 			a.toggleBranchForBatch(branch.Name)
+		} else if a.professionalBranchDrawer() && !a.professionalBranchSwitch.doubleClickSwitch && !secondPress {
+			a.activateProfessionalDrawerBranch(branch)
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
@@ -798,6 +927,14 @@ func (a *app) branchSearchField(onChange func()) {
 			a.branchSearch = v
 			onChange()
 		})).Placeholder(tr("Filter by name, upstream, or commit"))
+		if a.professionalBranchDrawer() {
+			a.onKeyShortcut(field.Element, ui.Cmd, ui.KeyB,
+				shortcut("branches/open-list", cmdShortcutChord()+"+B", trf("Switch to %s", tr("Branches"))),
+				func() bool {
+					return !a.settings.DisableShortcuts && !a.keyIsCustomized(ui.Cmd, ui.KeyB) &&
+						a.branchCommandUsesDefaultKey("branches/open-list") && !a.modalOpen()
+				}, a.openProfessionalBranchSwitch)
+		}
 		a.sectionSearch[sectionBranches] = recordedField(field.Element).Label(tr("Search branches")).Style(s.Grow(1), s.Height(36))
 	})
 }

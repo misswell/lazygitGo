@@ -27,6 +27,8 @@ type recentRepository struct {
 	// folder's name, "" while it has none. It is the user's name for the
 	// card alone: the folder, and the repository in it, keep their own.
 	Name string `json:"name,omitempty"`
+	// Group is a user-assigned repository group, independent of favorites.
+	Group string `json:"group,omitempty"`
 	// Worktree remembers that this checkout is linked to another main
 	// worktree, so the homepage can distinguish it without opening it first.
 	Worktree bool `json:"worktree,omitempty"`
@@ -279,6 +281,7 @@ func rememberRecentMode(repositories []recentRepository, path string, now int64,
 		}
 		if cleanRepoPath(r.Path) == path {
 			out[0].Name = r.Name
+			out[0].Group = r.Group
 			out[0].TabColor = r.TabColor
 			out[0].PerformanceHintOff = r.PerformanceHintOff
 			out[0].Pinned = r.Pinned
@@ -620,6 +623,9 @@ func mergeRecentCards(a, b recentRepository) recentRepository {
 	if strings.TrimSpace(keep.Name) == "" {
 		keep.Name = drop.Name
 	}
+	if strings.TrimSpace(keep.Group) == "" {
+		keep.Group = drop.Group
+	}
 	if strings.TrimSpace(keep.TabColor) == "" {
 		keep.TabColor = drop.TabColor
 	}
@@ -736,6 +742,7 @@ func (a *app) rememberOpened(path string) {
 			break
 		}
 	}
+	a.applyProfessionalPendingOpen(path, false)
 	a.historyRevision++
 	_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
 	a.cleanupEvictedRecents(before)
@@ -1033,6 +1040,9 @@ func (a *app) confirmMissingPickerFolder(policy openPolicy) bool {
 // dialog gave, as the page follows a change of its state. The views may have
 // read the old list by then, so a change asks for another redraw.
 func (a *app) applyPendingRecent() {
+	if a.state == stateError || (a.state == stateEmpty && a.confirm == nil) {
+		a.clearProfessionalPendingOpen()
+	}
 	if a.pendingForget != "" {
 		a.forgetRecent(a.pendingForget, a.pendingForgetEditorOnly)
 		a.pendingForget = ""

@@ -2,6 +2,14 @@ package i18n
 
 func init() {
 	entries := map[string][6]string{
+		"Create a disabled task with New scheduled task. It runs only after you choose Start while ugitgo is open.": {
+			"点击“新建定时任务”创建默认禁用的任务。只有在 ugitgo 打开期间点击“开始”后，它才会运行。",
+			"按「新增排程工作」建立預設停用的工作。只有在 ugitgo 開啟期間選擇「開始」後才會執行。",
+			"「新しいスケジュールタスク」から無効なタスクを作成します。ugitgo の起動中に「開始」を選ぶまで実行されません。",
+			"‘새 예약 작업’으로 비활성 작업을 만드세요. ugitgo가 열려 있을 때 시작을 선택해야 실행됩니다.",
+			"Crea una tarea desactivada con Nueva tarea programada. Solo se ejecuta después de elegir Iniciar mientras ugitgo está abierto.",
+			"Créez une tâche désactivée avec Nouvelle tâche planifiée. Elle ne s’exécute qu’après avoir choisi Démarrer pendant que ugitgo est ouvert.",
+		},
 		"24-hour times separated by semicolons, for example 09:00; 18:30": {
 			"以分号分隔的 24 小时制时间，例如 09:00; 18:30",
 			"以分號分隔的 24 小時制時間，例如 09:00; 18:30",

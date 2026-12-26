@@ -190,6 +190,21 @@ func (s *gitSession) CommitWithoutHooks(ctx context.Context, summary string, des
 	return s.commit(ctx, summary, description, false, true)
 }
 
+func (s *gitSession) commitIndex(summary, description string, skipHooks bool) error {
+	args := []string{"git", "commit"}
+	if skipHooks {
+		args = append(args, "--no-verify")
+	}
+	args = append(args, "-m", summary)
+	if description != "" {
+		args = append(args, "-m", description)
+	}
+	if output, err := s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").RunWithOutput(); err != nil {
+		return fmt.Errorf("create commit: %w: %s", err, strings.TrimSpace(output))
+	}
+	return nil
+}
+
 func (s *gitSession) commit(ctx context.Context, summary string, description string, amend bool, skipHooks bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -216,18 +231,7 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		}
 		// Build the command directly: lazygit's optional SkipHookPrefix must
 		// never turn into --no-verify. Once this command begins it is not cancelled.
-		args := []string{"git", "commit"}
-		if skipHooks {
-			args = append(args, "--no-verify")
-		}
-		args = append(args, "-m", summary)
-		if description != "" {
-			args = append(args, "-m", description)
-		}
-		if output, err := s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").RunWithOutput(); err != nil {
-			return fmt.Errorf("create commit: %w: %s", err, strings.TrimSpace(output))
-		}
-		return nil
+		return s.commitIndex(summary, description, skipHooks)
 	}, func(ctx context.Context) (WorkSnapshot, error) {
 		// Index commits and amends affect tracked content, not unrelated
 		// ignored working-tree files. Preserve the scope on both recovery

@@ -25,6 +25,9 @@ func (a *app) beginAmendLastCommit() { a.commitStaged(false, true) }
 // openCommitForm shows the commit editor. Whether it amends belongs to this
 // opening only, so a form closed without committing leaves nothing behind.
 func (a *app) openCommitForm(amend bool) {
+	if amend && a.discardUntouchedCommitTemplate() {
+		a.templateDraft.initialized = false
+	}
 	a.commitAmend = amend
 	a.showCommitForm = true
 }
@@ -42,6 +45,9 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 // and its snapshot refresh succeed, so only callers that explicitly requested
 // a follow-up (the Changes commit box's push option) act on it.
 func (a *app) commitStagedWith(skipHooks, amend bool, onSuccess func()) {
+	if (amend || skipHooks) && a.discardUntouchedCommitTemplate() {
+		a.templateDraft.initialized = false
+	}
 	if a.commitBlockedByOperation() {
 		a.notifyToast(appToast{
 			kind:        "warning",
@@ -763,7 +769,18 @@ func (a *app) commitFormModal() {
 				ui.Show(liveBool(func() bool { return a.commitAmend }), func() {
 					ui.Text(tr("Amend the latest commit")).Style(s.TextColor(s.Palette.Warning), s.FontWeight(s.Bold))
 				})
-				title, body := bind(&a.commitSummary), bind(&a.commitBody)
+				title := bindFunc(func() string { return a.commitSummary }, func(value string) {
+					if value != a.commitSummary {
+						a.templateDraft.pristine = false
+					}
+					a.commitSummary = value
+				})
+				body := bindFunc(func() string { return a.commitBody }, func(value string) {
+					if value != a.commitBody {
+						a.templateDraft.pristine = false
+					}
+					a.commitBody = value
+				})
 				if jj {
 					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)
 				}
@@ -883,7 +900,7 @@ func (a *app) professionalFileDetailsView() {
 				})
 				return
 			}
-			a.changedFileHeader(current.change)
+			a.professionalChangedFileHeader(current.change)
 			a.changedFileBody(current.change.file)
 		})
 	})

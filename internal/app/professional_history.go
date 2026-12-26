@@ -111,6 +111,13 @@ func (a *app) historyPanePercent() *float32 {
 func (a *app) historySplitWidths(windowWidth float32) (base, host float32) {
 	base = windowWidth - professionalRailWidth
 	host = base
+	if a.professionalWorkspace.treeOpen {
+		width := a.professionalWorkspace.treeWidth
+		if width <= 0 {
+			width = professionalWorkspaceTreeWidth
+		}
+		return base, base - width
+	}
 	if section := a.professionalAuxSectionForView(); section >= 0 && !a.workspacePaneCollapsed[section] {
 		aux := a.professional.auxWidth
 		if aux <= 0 {
@@ -165,6 +172,8 @@ func (a *app) professionalHistoryQuickBar() {
 	host.Children(func() {
 		a.historyBranchScopeButton()
 		a.historyQuickSearchField()
+		commitFilterButton("Search and filter the commit list", a.historyQuickFilterActive,
+			func() { a.openCommitFilter(sectionHistory) })
 		ui.Show(live(func() bool {
 			width := size.Get().Width
 			return width == 0 || width >= historyQuickFullWidth

@@ -91,14 +91,52 @@ func professionalChangesNavigationLabel() string {
 // existing status bar. Terminal docking still wraps the whole workspace.
 func (a *app) professionalShellView() {
 	a.professionalHeaderView("toolbar")
+	ui.Show(live(func() bool {
+		return a.workspaceTab == sectionChanges && hasConflictedFiles(a.snapshot.Files)
+	}), a.professionalMergeStatus)
 	a.mainAreaOf(a.professionalShellWorkspaceView)
 }
 
 func (a *app) professionalShellWorkspaceView() {
+	if a.syncProfessionalWorkspaceIdentity() {
+		a.professional.auxPanel = professionalAuxNone
+	}
+	if a.workspaceTab == sectionCode && a.professionalWorkspace.active {
+		a.applyProfessionalWorkspaceTreeDefault()
+	}
+	ui.Watch(live(func() bool {
+		return a.workspaceTab == sectionCode && a.professionalWorkspace.active && !a.professionalWorkspace.treeDefaultApplied
+	}), func(entering, _ bool) {
+		if !entering {
+			return
+		}
+		a.applyProfessionalWorkspaceTreeDefault()
+		if a.professionalWorkspace.treeOpen {
+			a.ensureProfessionalWorkspaceTreeDir("")
+			a.rebuildProfessionalWorkspaceTreeRows()
+		}
+		redraw()
+	})
+	if a.professionalWorkspace.treeOpen {
+		a.ensureProfessionalWorkspaceTreeDir("")
+		a.rebuildProfessionalWorkspaceTreeRows()
+	}
 	ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		a.professionalRailView()
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-			ui.DynamicOn(live(a.professionalAuxSectionForView), func(section int) {
+			ui.DynamicOn(live(func() int {
+				if a.professionalWorkspace.treeOpen {
+					return -2
+				}
+				return a.professionalAuxSectionForView()
+			}), func(section int) {
+				if section == -2 {
+					ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+						a.professionalWorkspaceTreePane()
+						ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(a.professionalContentView)
+					})
+					return
+				}
 				if section >= 0 {
 					collapsiblePaneSplitSidebar(&a.professional.auxWidth, &a.workspacePaneCollapsed[section],
 						"Expand list pane", func() { a.professionalAuxPanelView(section) }, a.professionalContentView)
@@ -155,6 +193,8 @@ func (a *app) toggleProfessionalAux(panel professionalAuxPanel) {
 	if !ok || !a.sectionVisible(section) {
 		return
 	}
+	a.professionalWorkspace.treeOpen = false
+	a.professionalWorkspace.treeDefaultApplied = true
 	if a.workspaceTab == section {
 		a.professional.auxPanel = professionalAuxNone
 		a.workspacePaneCollapsed[section] = !a.workspacePaneCollapsed[section]
@@ -293,7 +333,7 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 	case professionalHeaderNarrow:
 		return professionalHeaderMetrics{density: density, repoWidth: 30, navWidth: 30, branchWidth: 30, compact: true, narrow: true}
 	case professionalHeaderCompact:
-		return professionalHeaderMetrics{density: density, repoWidth: 120, navWidth: 30, branchWidth: 100, compact: true}
+		return professionalHeaderMetrics{density: density, repoWidth: min(float32(300), max(float32(120), width-500)), navWidth: 40, branchWidth: 30, compact: true, narrow: true}
 	}
 	switch {
 	case width >= 1600:
@@ -306,7 +346,12 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 }
 
 func (a *app) professionalHeaderView(keyboardID string) {
-	header := ui.Row().Style(s.Width(s.Fill), s.Height(professionalHeaderHeight), s.NoShrink(true),
+	header := ui.Row().Style(s.Width(s.Fill), s.Height(func() float32 {
+		if a.professionalHeaderDensity() != professionalHeaderWide {
+			return 41
+		}
+		return professionalHeaderHeight
+	}), s.NoShrink(true),
 		s.Align(s.Center), s.Gap(4), s.Padding(0, 8, 0, 4),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(t.Surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border))
@@ -346,7 +391,11 @@ func (a *app) professionalHeaderView(keyboardID string) {
 				a.professionalPullButton(m)
 				a.professionalPushButton(m)
 				ui.Box().Style(s.Grow(1), s.MinWidth(0))
-				a.professionalRightActions()
+				if m.density == professionalHeaderCompact {
+					a.professionalRightMoreButton()
+				} else {
+					a.professionalRightActions()
+				}
 			})
 		})
 	})
@@ -360,7 +409,11 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		return selected != nil && selected()
 	}
 	showText := !m.compact && !m.narrow
-	button.Style(s.Width(m.navWidth), s.Height(professionalNavButtonHeight), s.NoShrink(true), s.Gap(6),
+	height := professionalNavButtonHeight
+	if m.compact {
+		height = 28
+	}
+	button.Style(s.Width(m.navWidth), s.Height(height), s.NoShrink(true), s.Gap(6),
 		s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 		themed(func(t *ui.Theme) s.Attr {
 			radius := min(chromeRadius(t.Radius), 4)
@@ -419,7 +472,11 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 		tip += "\n" + h.sshTarget
 	}
 	button := ui.ButtonBase().Label(tr("Repository actions")).Tooltip(tip)
-	button.Style(s.Width(m.repoWidth), s.Height(professionalNavButtonHeight), s.Gap(5), s.NoShrink(true),
+	height := professionalNavButtonHeight
+	if m.compact {
+		height = 28
+	}
+	button.Style(s.Width(m.repoWidth), s.Height(height), s.Gap(5), s.NoShrink(true),
 		s.Align(s.Center), s.MinWidth(0), s.Padding(0, 6),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
@@ -428,7 +485,7 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 	button.PopoverMenuButton(safeEvent(a.professionalRepositoryMenu))
 	keepStopArrows(button)
 	button.Children(func() {
-		if m.narrow {
+		if m.narrow && m.repoWidth < 80 {
 			ui.Icon(folderOpenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			return
 		}
@@ -468,7 +525,11 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 		tip += " · ↓" + h.behind
 	}
 	button := ui.ButtonBase().Label(tr("Switch branch")).Tooltip(tip)
-	button.Style(s.Width(m.branchWidth), s.Height(professionalNavButtonHeight), s.Gap(5), s.NoShrink(true),
+	height := professionalNavButtonHeight
+	if m.compact {
+		height = 28
+	}
+	button.Style(s.Width(m.branchWidth), s.Height(height), s.Gap(5), s.NoShrink(true),
 		s.Align(s.Center), s.MinWidth(0), s.Padding(0, 6),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
@@ -486,6 +547,7 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 			ui.Icon(chevronDownIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})
+	a.professionalBranchSwitchAnchor(button)
 }
 
 func (a *app) professionalRightActions() {
@@ -539,6 +601,9 @@ func (a *app) professionalRightMoreButton() ui.Element {
 // actions. The caller sets the width and children, and keeps the accessible
 // name even when the narrow window shows the glyph alone.
 func professionalToolbarButton(label, tooltip string, height float32) ui.Element {
+	if professionalHeaderDensityForWidth(ui.Untrack(ui.Current().Size().Get).Width) != professionalHeaderWide {
+		height = 28
+	}
 	button := ui.ButtonBase().Label(tr(label)).Tooltip(tr(tooltip))
 	button.Style(s.Height(height), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.Padding(0, 6),
 		themed(func(t *ui.Theme) s.Attr {
@@ -833,6 +898,18 @@ func (a *app) professionalHeaderMenu(m *ui.Menu) {
 	add := func(label string, disabled bool, run func()) {
 		m.Item(tr(label)).Disabled(disabled).OnClick(handler(run))
 		added++
+	}
+	if a.professionalHeaderDensity() != professionalHeaderWide {
+		add("Show in file manager", a.snapshot.Root == "" || a.location.IsRemote(), func() { revealCodeItemInFolder(a.snapshot.Root) })
+		if a.statusActionVisible("terminal") {
+			add("Terminal", false, a.toggleTerminalPanel)
+		}
+		add("Open branch comparison", false, a.openCompare)
+		if a.headerActionVisible("pull") && a.canSyncCurrentBranch() {
+			disabled := a.actionBusy || len(a.snapshot.Remotes) == 0
+			add("Pull with merge", disabled, func() { a.confirmPullStrategy(repository.PullMerge) })
+			add("Pull with rebase", disabled, func() { a.confirmPullStrategy(repository.PullRebase) })
+		}
 	}
 	if a.headerActionVisible("palette") && a.showCommandPalette != nil {
 		add("Command Palette", false, a.showCommandPalette)

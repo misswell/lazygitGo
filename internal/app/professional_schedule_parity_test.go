@@ -211,6 +211,21 @@ func TestParitySchedulePageScopeFormCancelDelete(t *testing.T) {
 			t.Fatalf("page is missing text %q", label)
 		}
 	}
+	nameHeader, nameOK := tt.Find("Name")
+	actionHeader, actionOK := tt.Find("Actions")
+	if !nameOK || !actionOK || nameHeader.Y != actionHeader.Y {
+		t.Fatalf("task headings must share one row: name=%+v actions=%+v", nameHeader, actionHeader)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Task name"); ok {
+		t.Fatal("creation form should be closed initially")
+	}
+	if err := tt.Click("New scheduled task"); err != nil {
+		t.Fatal(err)
+	}
+	frames()
+	if tt.HasText("Task list") {
+		t.Fatal("creation should replace the task list")
+	}
 	for _, label := range []string{"Task name", "Repository path", "Trigger times"} {
 		if _, ok := tt.AccessByRole(ui.RoleTextField, label); !ok {
 			t.Fatalf("page is missing text field %q", label)
@@ -262,6 +277,16 @@ func TestParitySchedulePageScopeFormCancelDelete(t *testing.T) {
 	if _, err := os.Stat(professionalScheduleStorePath(a.pathUserData)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Cancel wrote the store: %v", err)
 	}
+	if !tt.HasText("Task list") {
+		t.Fatal("Cancel did not return to the task list")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Task name"); ok {
+		t.Fatal("Cancel left the form open")
+	}
+	if err := tt.Click("New scheduled task"); err != nil {
+		t.Fatal(err)
+	}
+	frames()
 
 	if err := tt.Click("Task name"); err != nil {
 		t.Fatal(err)
@@ -281,11 +306,20 @@ func TestParitySchedulePageScopeFormCancelDelete(t *testing.T) {
 	}
 	frames()
 	tasks := manager.tasksSnapshot()
+	if !tt.HasText("Task list") {
+		t.Fatal("Save did not return to the task list")
+	}
 	if len(tasks) != 1 || tasks[0].Enabled || tasks[0].Status != professionalScheduleStatusDisabled {
 		t.Fatalf("saved task = %+v", tasks)
 	}
 	if strings.Join(tasks[0].Triggers, ";") != "09:00;18:30" {
 		t.Fatalf("saved triggers = %v", tasks[0].Triggers)
+	}
+	for _, label := range []string{"Start scheduled task Morning sync", "Stop scheduled task Morning sync", "Delete scheduled task Morning sync"} {
+		info, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > 1440 {
+			t.Fatalf("saved task action %q is not visible: %+v", label, info)
+		}
 	}
 
 	if err := tt.Click("Delete scheduled task Morning sync"); err != nil {
@@ -543,6 +577,7 @@ func TestParityScheduleTranslationsCoverSixLanguages(t *testing.T) {
 	keys := []string{
 		"Configure scheduled Git syncs and safe updates in a separate tab.",
 		"Scheduled tasks", "Task list", "Sync data only", "Normal update",
+		"Create a disabled task with New scheduled task. It runs only after you choose Start while ugitgo is open.",
 		"Auto-stash and update", "Force update", "Scheduled branch lock",
 		"Trigger times", "Task name",
 		"App runtime scheduling only", "The scheduled task file is damaged; it was left untouched.",

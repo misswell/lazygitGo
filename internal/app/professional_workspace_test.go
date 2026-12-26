@@ -16,6 +16,10 @@ import (
 )
 
 func professionalWorkspaceTestApp(t *testing.T, files map[string]string) (*harness, string) {
+	return professionalWorkspaceTestAppWithDefaults(t, files, false)
+}
+
+func professionalWorkspaceTestAppWithDefaults(t *testing.T, files map[string]string, useDefaults bool, initialWidth ...int) (*harness, string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "repo")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -54,7 +58,16 @@ func professionalWorkspaceTestApp(t *testing.T, files map[string]string) (*harne
 	h.app.snapshot.Files = nil
 	h.app.snapshotSeq++
 	h.app.path = root
+	if len(initialWidth) > 0 {
+		h.tester.Resize(float32(initialWidth[0]), 660)
+	}
 	h.app.openParityWorkspace()
+	if !useDefaults {
+		if h.app.professionalWorkspace.treeOpen {
+			h.app.toggleParityDirectory()
+		}
+		h.app.setProfessionalWorkspaceViewMode(professionalWorkspaceListView)
+	}
 	h.waitFor(t, "the parity workspace directory", func() bool {
 		s := &h.app.professionalWorkspace
 		return s.active && s.loaded && !s.loading
@@ -326,7 +339,7 @@ func TestParityWorkspaceDirectoryDrawerToggle(t *testing.T) {
 	h.refresh()
 	h.app.toggleParityDirectory()
 	h.refresh()
-	if h.app.workspaceTab != sectionCode || !h.app.professionalWorkspace.treeOpen {
+	if h.app.workspaceTab != sectionChanges || !h.app.professionalWorkspace.treeOpen {
 		t.Fatalf("toggleParityDirectory left tab %d treeOpen=%v", h.app.workspaceTab, h.app.professionalWorkspace.treeOpen)
 	}
 	h.app.toggleParityDirectory()
@@ -527,7 +540,7 @@ func TestParityWorkspaceLayoutMatchesUGitGeometry(t *testing.T) {
 	if treeButton.H != 30 || gridButton.W != 40 || gridButton.H != 30 || listButton.W != 40 || listButton.H != 30 {
 		t.Fatalf("path bar controls = tree %+v grid %+v list %+v editor %+v", treeButton, gridButton, listButton, editorButton)
 	}
-	if gridButton.X <= treeButton.X || listButton.X <= gridButton.X || editorButton.X <= listButton.X {
+	if editorButton.X <= treeButton.X || gridButton.X <= editorButton.X || listButton.X <= gridButton.X {
 		t.Fatalf("path bar controls are not left-to-right: tree=%v grid=%v list=%v editor=%v",
 			treeButton.X, gridButton.X, listButton.X, editorButton.X)
 	}
@@ -575,8 +588,8 @@ func TestParityWorkspaceLayoutMatchesUGitGeometry(t *testing.T) {
 		return s.treeOpen && len(s.tree.rows) >= 2 && !s.tree.loading[""]
 	})
 	shifted := professionalButtonBounds(t, h.tester, "Hide directory tree")
-	if delta := shifted.X - treeButton.X; delta < 240 || delta > 252 {
-		t.Fatalf("directory tree shifted content by %.1f, want about 246", delta)
+	if delta := shifted.X - treeButton.X; delta < 199 || delta > 201 {
+		t.Fatalf("directory tree shifted content by %.1f, want about 200", delta)
 	}
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "parity-workspace-tree", h.tester)
