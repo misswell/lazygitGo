@@ -247,6 +247,8 @@ type appSettings struct {
 	// ExternalEditors contains additional named commands offered by Settings
 	// and the Editor header's direct-launch menu.
 	ExternalEditors []editorPreset `json:"externalEditors,omitempty"`
+	// FileTools are user-selected native programs, separate from shell commands and repository config.
+	FileTools []fileToolRule `json:"fileTools,omitempty"`
 	// RemovedEditorPresets names the offered editors the user has deleted.
 	RemovedEditorPresets []string `json:"removedEditorPresets,omitempty"`
 	// Built-in editor presentation and language intelligence preferences.
@@ -419,6 +421,8 @@ type appSettings struct {
 	CountSections []string `json:"countSections"`
 	// SectionOrder includes hidden pages so toggling a page retains its position.
 	SectionOrder []string `json:"sectionOrder"`
+	// ProfessionalNavigation controls rail shortcuts independently of workspace pages.
+	ProfessionalNavigation []professionalNavigationItem `json:"professionalNavigation,omitempty"`
 	// OpenRepositoriesOnOverview controls the initial Git-repository landing
 	// page. OverviewStartConfigured distinguishes a fresh install from legacy
 	// settings whose false zero value must retain their original landing page.

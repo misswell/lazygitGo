@@ -161,6 +161,12 @@ func branchNameList(names []string) string {
 
 func (a *app) confirmDeleteSelectedBranches(force bool) {
 	branches := a.deletableSelectedBranches()
+	a.confirmLocalBranchBatch(branches, force, len(a.selectedLocalBranches()) != len(branches), a.cancelBranchSelection)
+}
+
+// The drawer and management panel own separate selections. Capture the
+// caller's exact targets before opening the normal Git confirmation.
+func (a *app) confirmLocalBranchBatch(branches []repository.Branch, force, skippedCurrent bool, finished func()) {
 	if len(branches) == 0 || a.actionBusy || a.session == nil {
 		return
 	}
@@ -168,7 +174,6 @@ func (a *app) confirmDeleteSelectedBranches(force bool) {
 	for _, branch := range branches {
 		names = append(names, branch.Name)
 	}
-	skippedCurrent := len(a.selectedLocalBranches()) != len(branches)
 	title, label := "Delete Branches", "Delete"
 	message := trf("Delete %d branch%s?", len(names), pluralS(len(names)))
 	note := "Branches that are not fully merged are not deleted yet: you are asked about them next. The others are deleted."
@@ -224,7 +229,7 @@ func (a *app) confirmDeleteSelectedBranches(force bool) {
 					}
 					return batchDeleteError("branch", len(names), failures)
 				}, func() {
-					a.cancelBranchSelection()
+					finished()
 					if len(unmerged) > 0 {
 						a.confirmForceDeleteBranchNames(unmerged)
 					}
@@ -271,7 +276,10 @@ func (a *app) confirmForceDeleteBranchNames(names []string) {
 }
 
 func (a *app) confirmDeleteSelectedRemoteBranches() {
-	entries := a.selectedRemoteBranches()
+	a.confirmRemoteBranchBatch(a.selectedRemoteBranches(), a.cancelBranchSelection)
+}
+
+func (a *app) confirmRemoteBranchBatch(entries []remoteBranchEntry, finished func()) {
 	if len(entries) == 0 || a.actionBusy || a.session == nil {
 		return
 	}
@@ -296,7 +304,7 @@ func (a *app) confirmDeleteSelectedRemoteBranches() {
 						}
 					}
 					return batchDeleteError("remote branch", len(entries), failures)
-				}, a.cancelBranchSelection)
+				}, finished)
 		},
 	})
 }

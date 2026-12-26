@@ -241,6 +241,9 @@ func openingCommandSpecs() []commandSpec {
 	onHome := func(run func(*app)) func(commandContext) {
 		return func(ctx commandContext) {
 			ctx.Shell.request(func() {
+				if ctx.App != nil && ctx.Shell.activeApp() != ctx.App {
+					return
+				}
 				ctx.Shell.showHome()
 				if page := ctx.Shell.activeTab(); page.isHome() {
 					run(page.app)
@@ -254,7 +257,16 @@ func openingCommandSpecs() []commandSpec {
 			Resolve: shellState, Run: onHome((*app).browse)},
 		{ID: "repository/clone", Label: "Clone repository", Detail: "From a remote Git URL",
 			Keywords: []string{"clone", "download", "url", "github", "gitlab"}, Group: commandGroupApplication, Glyph: downloadIcon,
-			Resolve: shellState, Run: onHome((*app).openCloneForm)},
+			Resolve: shellState, Run: onHome(func(a *app) {
+				if a.settings.ClassicLayout {
+					a.openCloneForm()
+					return
+				}
+				// The Home view owns the URL tab, its draft and input focus.
+				// Explicit commands remain available with shortcuts disabled.
+				a.professionalCloneURLRequested = true
+				redraw()
+			})},
 		{ID: "repository/clone-from-account", Label: "Clone from your account", Detail: "Choose one of your GitHub, GitLab or Gitea repositories",
 			Keywords: []string{"clone", "github", "gitlab", "gitea", "forgejo", "account", "my repositories", "list"}, Group: commandGroupApplication, Glyph: downloadIcon,
 			Resolve: shellState, Run: onHome(func(a *app) {

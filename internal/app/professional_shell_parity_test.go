@@ -340,6 +340,13 @@ func TestParityShellChineseNavigationAndRailConfiguration(t *testing.T) {
 	redraw()
 	tt.Frame()
 	finishFrames(tt)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, tr("Navigation configuration")); !ok || s.activeTab() != project || len(s.tabs) != tabsBefore {
+		t.Fatal("navigation choices did not open on the original repository tab")
+	}
+	clickProfessionalButton(t, tt, tr("Workspace settings"))
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
 	settings := s.settingsTab()
 	if settings == nil || settings == project || s.activeTab() != settings || len(s.tabs) != tabsBefore+1 {
 		t.Fatalf("navigation configuration did not activate one Settings tab: active=%v settings=%v tabs=%d",

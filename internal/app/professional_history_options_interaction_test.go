@@ -2,30 +2,57 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
 type historySizeRequest struct {
 	hash  string
+	paths []string
 	reply chan map[string]int64
 }
 
 type historySizeTestSession struct {
 	fakeSession
-	requests chan historySizeRequest
+	publish func(historySizeRequest)
+	done    <-chan struct{}
 }
 
-func (s historySizeTestSession) CommitFileSizes(_ context.Context, hash string, _ []string) (map[string]int64, error) {
+func (s historySizeTestSession) CommitFileSizes(_ context.Context, hash string, paths []string) (map[string]int64, error) {
 	reply := make(chan map[string]int64, 1)
-	s.requests <- historySizeRequest{hash: hash, reply: reply}
-	return <-reply, nil
+	s.publish(historySizeRequest{hash: hash, paths: slices.Clone(paths), reply: reply})
+	// Deliberately outlive commit cancellation to exercise the stale-result guard.
+	select {
+	case sizes := <-reply:
+		return sizes, nil
+	case <-s.done:
+		return nil, context.Canceled
+	}
 }
 
 func TestProfessionalHistorySizeSwitchRejectsLateCommitResult(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	base := h.app.session.(fakeSession)
-	requests := make(chan historySizeRequest, 4)
-	h.app.session = historySizeTestSession{fakeSession: base, requests: requests}
+	// waitFor pumps UI updates. Queue each request there so even coalesced
+	// wakeups deliver every read, without racing the worker for a channel.
+	var requests []historySizeRequest
+	h.app.session = &historySizeTestSession{
+		fakeSession: base, done: t.Context().Done(),
+		publish: func(req historySizeRequest) {
+			h.updates.update(func() { requests = append(requests, req) })
+		},
+	}
+	read := func(index int) historySizeRequest {
+		t.Helper()
+		h.refresh()
+		hash := base.snapshot.Commits[index].Hash
+		h.waitFor(t, "size read for "+hash, func() bool { return len(requests) > index })
+		req := requests[index]
+		if req.hash != hash || !slices.Equal(req.paths, []string{"one.txt", "two.txt"}) {
+			t.Fatalf("size read %d: got %q %v, want both files of %q", index, req.hash, req.paths, hash)
+		}
+		return req
+	}
 	h.openSection(t, sectionHistory)
 	h.waitFor(t, "first commit files", func() bool {
 		return h.app.commitFilesHash == base.snapshot.Commits[0].Hash && len(h.app.commitFiles) == 2 && !h.app.commitFilesLoading
@@ -34,21 +61,23 @@ func TestProfessionalHistorySizeSwitchRejectsLateCommitResult(t *testing.T) {
 	if err := h.tester.Click("Show file sizes"); err != nil {
 		t.Fatalf("enable sizes: %v", err)
 	}
-	h.waitFor(t, "first size read", func() bool { return len(requests) > 0 })
-	first := <-requests
+	first := read(0)
 	if err := h.tester.Click("Initial commit"); err != nil {
 		t.Fatalf("select second commit: %v", err)
 	}
-	h.waitFor(t, "second size read", func() bool { return len(requests) > 0 })
-	second := <-requests
+	second := read(1)
 	if first.hash == second.hash {
 		t.Fatalf("reads target same commit %q", first.hash)
 	}
 	second.reply <- map[string]int64{"one.txt": 23}
 	h.waitFor(t, "second commit size", func() bool { return h.tester.HasText("23 B") })
-	first.reply <- map[string]int64{"one.txt": 99}
 	h.settle(t)
+	first.reply <- map[string]int64{"one.txt": 99}
+	h.updates.waitForPending(t, 1)
 	h.refresh()
+	if len(requests) != 2 {
+		t.Fatalf("expected one size read per commit, got %d", len(requests))
+	}
 	if h.tester.HasText("99 B") || !h.tester.HasText("23 B") {
 		t.Fatalf("late read replaced current size: %q", h.texts())
 	}

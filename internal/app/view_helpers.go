@@ -1207,6 +1207,7 @@ func (a *app) closeAllForms() {
 	a.showCommitForm = false
 	a.showCommitPattern = false
 	a.showBranchForm = false
+	a.branchManager = nil
 	a.branchTools.noteOpen = false
 	a.closeBranchMergeCheck()
 	a.closeCommitDescription()
@@ -1284,6 +1285,7 @@ func (a *app) openFormName(inline bool) string {
 		{!inline && a.showCommitForm, "showCommitForm"},
 		{a.showCommitPattern, "showCommitPattern"},
 		{a.showBranchForm, "showBranchForm"},
+		{a.branchManager != nil, "branchManager"},
 		{a.branchTools.noteOpen, "branchNote"},
 		{a.mergeCheck.open, "branchMergeCheck"},
 		{a.descriptionModal.open, "commitDescription"},

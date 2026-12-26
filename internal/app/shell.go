@@ -484,6 +484,21 @@ func (s *shell) newTab(path string) *tab {
 	a.openHomeTab = func() {
 		s.request(s.showHome)
 	}
+	a.openProfessionalCloneURLTab = func() {
+		s.request(func() {
+			// A queued shortcut must not take over a page the user has left,
+			// or an editor/terminal that received focus in the meantime.
+			if s.activeApp() != a || !a.professionalCloneShortcutAvailable(false) {
+				return
+			}
+			s.showHome()
+			if home := s.activeTab(); home != nil && home.isHome() && !home.app.settings.ClassicLayout &&
+				(home.app.state == stateEmpty || home.app.state == stateError) {
+				home.app.professionalCloneURLRequested = true
+				redraw()
+			}
+		})
+	}
 	a.openOverviewTab = func(id string, intent overviewIntent) {
 		s.request(func() { s.showOverview(id, intent) })
 	}

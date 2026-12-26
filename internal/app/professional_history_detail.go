@@ -94,7 +94,7 @@ func (a *app) requestHistoryDetailReads(commit repository.Commit, state commitDe
 
 func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDetailViewState, options *professionalHistoryDetailOptions) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
-		s.Gap(8), s.Padding(8, 10), s.Background(s.Palette.Background)).Children(func() {
+		s.Gap(8), s.Padding(12, 10, 8, 10), s.Background(s.Palette.Background)).Children(func() {
 		// UGit centers the commit and its short hash at the top of the
 		// detail pane rather than showing a card title.
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(2)).Children(func() {
@@ -259,40 +259,42 @@ func (a *app) historyFilePreviewPane() {
 	state := a.historyCommitDetailViewState()
 	services := currentServices()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
-		s.Gap(6)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+		s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinHeight(30), s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(fileCodeIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			ui.Text(file.Path).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(file.Path)
 			navButton(tr("Close")).Label(tr("Close file preview")).Tooltip(tr("Close the file diff and return to the commit list")).
 				OnClick(handler(a.closeHistoryFilePreview))
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 			ui.Text(commit.Hash).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
 				s.MinWidth(0), s.Shrink(1)).Selectable().Tooltip(commit.Hash)
 			flatIconButton("Copy preview commit hash", "Copy the full commit hash", copyIcon, 13, 3, nil, func() {
 				a.notifyCopied(services, "commit hash", commit.Hash)
 			})
 		})
-		a.keyboardBar("file-preview-actions", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center),
-			s.Gap(4), s.Wrap(true)), func() {
-			disabled := liveBool(func() bool { return a.actionBusy || a.commitDiffState == nil || len(a.commitDiffState.Hunks()) == 0 })
-			flatIconButton("Previous diff hunk", "Go to the previous diff hunk ([)", chevronUpIcon, 14, 4, disabled,
-				func() { navigateDiffHunk(a.commitDiffState, -1) })
-			flatIconButton("Next diff hunk", "Go to the next diff hunk (])", chevronDownIcon, 14, 4, disabled,
-				func() { navigateDiffHunk(a.commitDiffState, 1) })
-			a.toolbarActionButton("Blame in a tab", "Blame", "Blame in a tab", nil,
-				func() { a.beginCommitBlame(commit, file.Path) })
-			a.toolbarActionButton("Find file histories", "History", "Find file histories", nil,
-				func() { a.openFileHistoryFrom(file.Path, commit) })
-			a.toolbarActionButton("Compare commit with HEAD", "Compare", "Compare this commit with HEAD",
-				compareIcon, func() { a.compareCommit(commit, false) })
-			toolbarTextButton("Compare first parent with commit", "Parent",
-				"Compare this commit's first parent with the commit", compareParentIcon, nil).
-				Disabled(liveBool(func() bool {
-					return a.session == nil || a.actionBusy || len(commit.Parents) == 0
-				})).OnClick(handler(func() { a.compareCommit(commit, true) }))
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(12), s.GapY(6), s.Wrap(true)).Children(func() {
+			a.keyboardBar("file-preview-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center),
+				s.GapX(6), s.GapY(6), s.Wrap(true)), func() {
+				disabled := liveBool(func() bool { return a.actionBusy || a.commitDiffState == nil || len(a.commitDiffState.Hunks()) == 0 })
+				flatIconButton("Previous diff hunk", "Go to the previous diff hunk ([)", chevronUpIcon, 14, 4, disabled,
+					func() { navigateDiffHunk(a.commitDiffState, -1) })
+				flatIconButton("Next diff hunk", "Go to the next diff hunk (])", chevronDownIcon, 14, 4, disabled,
+					func() { navigateDiffHunk(a.commitDiffState, 1) })
+				a.toolbarActionButton("Blame in a tab", "Blame", "Blame in a tab", nil,
+					func() { a.beginCommitBlame(commit, file.Path) })
+				a.toolbarActionButton("Find file histories", "History", "Find file histories", nil,
+					func() { a.openFileHistoryFrom(file.Path, commit) })
+				a.toolbarActionButton("Compare commit with HEAD", "Compare", "Compare this commit with HEAD",
+					compareIcon, func() { a.compareCommit(commit, false) })
+				toolbarTextButton("Compare first parent with commit", "Parent",
+					"Compare this commit's first parent with the commit", compareParentIcon, nil).
+					Disabled(liveBool(func() bool {
+						return a.session == nil || a.actionBusy || len(commit.Parents) == 0
+					})).OnClick(handler(func() { a.compareCommit(commit, true) }))
+			})
+			a.diffViewOptionsWith(nil, false)
 		})
-		a.diffViewOptionsWith(nil, false)
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			a.commitDiffColumn(func() repository.Commit { return commit }, state)
 		})
@@ -381,52 +383,11 @@ func (a *app) historyFileFinderRow(state commitDetailViewState, files func() []r
 }
 
 func (a *app) historyFileMatchCount(state commitDetailViewState, files []repository.CommitFile) int {
-	query := a.commitFileQueryForState(state)
-	if query == "" {
-		return len(files)
-	}
-	return len(a.historyFilteredSourceRows(len(files), query, func(index int) string {
-		return files[index].Path + "\n" + files[index].PreviousPath
-	}))
+	return historyMatchingFileCount(files, strings.ToLower(a.commitFileQueryForState(state)), "")
 }
 
 func (a *app) syncHistoryCommitFileRows(state commitDetailViewState, files []repository.CommitFile) []fileTreeRow {
-	query := a.commitFileQueryForState(state)
-	if query == "" {
-		return a.syncFileTreeRows(state.scope, files, *state.fileRows, state.selectedFileRow, state.selectedFile)
-	}
-	visible := a.historyFilteredSourceRows(len(files), query, func(index int) string {
-		return files[index].Path + "\n" + files[index].PreviousPath
-	})
-	paths := make([]string, len(visible))
-	for index, source := range visible {
-		paths[index] = files[source].Path
-	}
-	rows := a.fileTreeRows(state.scope, paths)
-	for index := range rows {
-		if !rows[index].isDirectory() {
-			rows[index].source = visible[rows[index].source]
-		}
-	}
-	previous := *state.selectedFile
-	keepFileTreeRow(rows, a.pathsForFiles(files), func(source int) bool {
-		return slices.Contains(visible, source)
-	}, selectedFileTreeDirectory(*state.fileRows, *state.selectedFileRow), state.selectedFileRow, state.selectedFile)
-	if *state.selectedFile != previous {
-		state.selectFileRow(*state.selectedFileRow)
-	}
-	return rows
-}
-
-func (a *app) historyFilteredSourceRows(length int, query string, text func(int) string) []int {
-	pattern := strings.ToLower(strings.TrimSpace(query))
-	rows := make([]int, 0, length)
-	for source := range length {
-		if pattern == "" || historyWildcardMatch(pattern, strings.ToLower(text(source))) {
-			rows = append(rows, source)
-		}
-	}
-	return rows
+	return a.syncProfessionalHistoryFileRows(state, files, "")
 }
 
 // historyWildcardMatch matches a case-insensitive substring when no wildcard

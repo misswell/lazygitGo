@@ -79,6 +79,68 @@ func TestParityReviewScreenshots(t *testing.T) {
 		finishFrames(tt)
 	}
 
+	t.Run("compact home", func(t *testing.T) {
+		s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
+		click(t, tt, "Home")
+		updates.pump(t, tt, "compact home", func() bool {
+			return s.activeTab() == home && tt.HasText(tr("Clone repository")) && tt.HasText(tr("Open repository"))
+		})
+		shot(t, tt, "review-compact-home")
+	})
+
+	t.Run("compact clone Git URL", func(t *testing.T) {
+		s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
+		click(t, tt, "Home")
+		updates.pump(t, tt, "compact home", func() bool { return s.activeTab() == home })
+		click(t, tt, "Clone repository")
+		updates.pump(t, tt, "clone manager", func() bool { return home.app.professionalHomeManagerOpen })
+		// Always select the Git URL tab: a hosted-services default must not
+		// accidentally produce a screenshot of the wrong clone page.
+		click(t, tt, "URL (Git)")
+		updates.pump(t, tt, "Git URL form", func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTextField, tr("Remote repository URL"))
+			return home.app.cloneOpen && ok
+		})
+		shot(t, tt, "review-compact-clone")
+	})
+
+	t.Run("compact open", func(t *testing.T) {
+		s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
+		click(t, tt, "Home")
+		updates.pump(t, tt, "compact home", func() bool { return s.activeTab() == home })
+		click(t, tt, "Open repository")
+		updates.pump(t, tt, "open manager", func() bool { return home.app.professionalHomeManagerOpen })
+		click(t, tt, "Open…")
+		updates.pump(t, tt, "folder path form", func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTextField, tr("Folder path"))
+			return ok
+		})
+		shot(t, tt, "review-compact-open")
+	})
+
+	t.Run("compact changes", func(t *testing.T) {
+		_, tt, updates, _, project := parityReviewFixture(t, false, 1024, 660)
+		click(t, tt, "History")
+		updates.pump(t, tt, "history navigation", func() bool { return project.app.workspaceTab == sectionHistory })
+		click(t, tt, "Changes navigation")
+		updates.pump(t, tt, "compact changes diff", func() bool {
+			a := project.app
+			return a.workspaceTab == sectionChanges && !a.diffLoading && a.diffState != nil
+		})
+		shot(t, tt, "review-compact-changes")
+	})
+
+	t.Run("compact history", func(t *testing.T) {
+		_, tt, updates, _, project := parityReviewFixture(t, false, 1024, 660)
+		click(t, tt, "History")
+		updates.pump(t, tt, "compact history files", func() bool {
+			a := project.app
+			selected := commitHashAt(a.visibleCommits(), a.selectedCommit)
+			return a.workspaceTab == sectionHistory && selected != "" && a.commitFilesHash == selected && !a.commitFilesLoading && len(a.commitFiles) > 0
+		})
+		shot(t, tt, "review-compact-history")
+	})
+
 	t.Run("conflict", func(t *testing.T) {
 		_, tt, updates, _, project := parityReviewFixture(t, true, 1864, 1050)
 		click(t, tt, "Changes navigation")

@@ -30,6 +30,7 @@ const (
 	professionalCloneHosted = iota
 	professionalCloneGit
 	professionalCloneSVN
+	professionalCloneGitHub
 )
 
 const (
@@ -78,6 +79,8 @@ type professionalHomeState struct {
 	customCollapsed map[string]bool
 	hostedSource    *ui.Signal[string]
 	cloneAdvanced   *ui.Signal[bool]
+	cloneSubmodules *ui.Signal[bool]
+	clonePrefsSeq   uint64
 	openType        *ui.Signal[int]
 	openAlias       *ui.Signal[string]
 	openGroup       *ui.Signal[string]
@@ -117,6 +120,7 @@ func newProfessionalHomeState() *professionalHomeState {
 		customCollapsed: make(map[string]bool),
 		hostedSource:    ui.NewSignal(""),
 		cloneAdvanced:   ui.NewSignal(false),
+		cloneSubmodules: ui.NewSignal(true),
 		openType:        ui.NewSignal(0),
 		openAlias:       ui.NewSignal(""),
 		openGroup:       ui.NewSignal(""),

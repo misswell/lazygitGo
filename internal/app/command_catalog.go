@@ -465,6 +465,9 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 		if !state.Visible {
 			continue
 		}
+		// Resolve hints before matching so shortcut searches and the rendered
+		// rows use the same binding. Never change the shared static specs.
+		spec.Chord = spec.navigationChord(ctx.App)
 		label := tr(spec.Label)
 		if spec.Format != "" {
 			label = spec.formattedLabel()
@@ -690,7 +693,7 @@ func buildStaticCommandSpecs() []commandSpec {
 		{ID: commandID("help/documentation"), Label: "Open documentation", Keywords: []string{"docs", "guide", "help", "manual"}, Group: commandGroupApplication, Icon: commandIconHelp, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openDocs() }},
 		{ID: commandOpenHelp, Label: "Open Keyboard Shortcuts", Keywords: []string{"help", "keys", "shortcut help"}, Group: commandGroupApplication, Chord: "F1", Icon: commandIconHelp, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openKeybindings() }},
 		{ID: commandOpenFetch, Label: "Fetch from the remotes", Keywords: []string{"fetch", "download", "sync"}, Group: commandGroupRepository, Chord: "f", Icon: commandIconFetch, Resolve: fetchState, Run: func(ctx commandContext) { ctx.App.beginFetch() }},
-		{ID: commandOpenPull, Label: "Pull from the upstream branch", Keywords: []string{"pull", "update", "integrate"}, Group: commandGroupRepository, Chord: "p", Icon: commandIconPull, Resolve: repositoryState, Run: func(ctx commandContext) { ctx.App.confirmPull() }},
+		{ID: commandOpenPull, Label: "Pull from the upstream branch", Keywords: []string{"pull", "update", "integrate"}, Group: commandGroupRepository, Chord: "p", Icon: commandIconPull, Resolve: pullCommandState, Run: func(ctx commandContext) { ctx.App.confirmPull() }},
 		{ID: commandOpenPush, Label: "Push to the remote", Keywords: []string{"push", "publish", "upload"}, Group: commandGroupRepository, Chord: "Shift+P", Icon: commandIconPush, Resolve: repositoryState, Run: func(ctx commandContext) { ctx.App.confirmPush() }},
 		{ID: commandOpenPerformance, Label: "Optimize repository performance", Keywords: []string{"performance", "speed", "fast", "fsmonitor", "untracked cache", "commit-graph", "maintenance", "large repository"}, Group: commandGroupRepository, Icon: commandIconSettings, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openRepositoryPerformance() }},
 		{ID: commandOpenHostingAccess, Label: "Git hosting settings", Detail: "The token is kept in your system keychain, not in settings.", Keywords: []string{"pull request", "merge request", "github", "gitlab", "token", "host", "server", "connect", "pr", "mr", "remote", "web", "address", "url", "browser", "origin"}, Group: commandGroupApplication, Icon: commandIconSettings, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openHostingAccess() }},
@@ -858,7 +861,13 @@ func buildStaticCommandSpecs() []commandSpec {
 		}
 		specs = append(specs, commandSpec{
 			ID: id, Label: "Open " + workspaceSections[section], Format: "Open %s", FormatArgs: []string{workspaceSections[section]}, TranslateArgs: true, Keywords: sectionKeywords(section), Group: commandGroupNavigation, Icon: commandIconNavigation,
-			Resolve: workspaceState(section), Run: func(ctx commandContext) { ctx.App.setWorkspaceTab(section) },
+			Resolve: workspaceState(section), Run: func(ctx commandContext) {
+				if section == sectionCompare && ctx.App.professionalShellActive() && ctx.App.session != nil {
+					ctx.App.openCompare()
+					return
+				}
+				ctx.App.setWorkspaceTab(section)
+			},
 		})
 	}
 	for _, section := range []struct {
@@ -913,6 +922,7 @@ func buildStaticCommandSpecs() []commandSpec {
 	specs = append(specs, recentCommandSpecs()...)
 	specs = append(specs, requestCommandSpecs()...)
 	specs = append(specs, openingCommandSpecs()...)
+	specs = append(specs, navigationCommandSpecs()...)
 	specs = append(specs, hookAndFilterCommandSpecs()...)
 	return specs
 }

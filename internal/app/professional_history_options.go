@@ -134,10 +134,11 @@ func (o *professionalHistoryDetailOptions) toggleSizes() {
 
 func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, state commitDetailViewState) {
 	a := o.a
-	windowSize := ui.Current().Size()
 	files := func() []repository.CommitFile { return *state.files }
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
-		a.keyboardBar("files", ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(2), s.Wrap(true)), func() {
+		toolbar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(4), s.GapY(6), s.Wrap(true))
+		size := toolbar.Size()
+		a.keyboardBar("files", toolbar, func() {
 			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			ui.Text(tr("Commit files")).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.FontWeight(s.Bold))
 			pillBadge(live(func() string { return fmt.Sprintf("%d", len(files())) }))
@@ -163,16 +164,8 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 			typeButton.PopoverMenuButton(safeEvent(func(m *ui.Menu) { o.typeMenu(m, state) }))
 			keepStopArrows(typeButton)
 			ui.Show(liveBool(func() bool {
-				width := windowSize.Get().Width
-				_, host := a.historySplitWidths(width)
-				percent := a.historyFilter.panePercent
-				if a.historyFilter.paneSplitReady {
-					percent = a.historyFilter.paneSplitPercent
-				}
-				if percent <= 0 {
-					percent = historyDefaultPanePercent
-				}
-				return width == 0 || host*(100-percent)/100 >= 350
+				width := size.Get().Width
+				return width == 0 || width >= 370
 			}), func() {
 				flatToggleIconButton("Show branches", "Show branches", branchIcon, 14, 5, func() bool { return o.showBranches }, func() { o.showBranches = !o.showBranches; redraw() })
 				size := flatToggleIconButton("Show file sizes", "Show committed file sizes", fileIcon, 14, 5, func() bool { return o.showSizes }, o.toggleSizes)
@@ -194,14 +187,7 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 						"Find a file", "Clear file search", "Show every file", func() (int, int) {
 							all := files()
 							query := strings.ToLower(a.commitFileQueryForState(state))
-							count := 0
-							for _, file := range all {
-								ext := strings.ToLower(path.Ext(file.Path))
-								if (o.fileType == "" || ext == o.fileType || (o.fileType == "<none>" && ext == "")) && historyWildcardMatch(query, strings.ToLower(file.Path+"\n"+file.PreviousPath)) {
-									count++
-								}
-							}
-							return count, len(all)
+							return historyMatchingFileCount(all, query, o.fileType), len(all)
 						})
 				})
 			})
@@ -249,14 +235,40 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 	})
 }
 
-func (a *app) syncProfessionalHistoryFileRows(state commitDetailViewState, files []repository.CommitFile, fileType string) []fileTreeRow {
-	if fileType == "" {
-		return a.syncHistoryCommitFileRows(state, files)
+// Match each side of a rename separately. A glob is anchored to a single
+// path, so even an empty previous name must not add a trailing separator.
+func historyFileMatches(file repository.CommitFile, query, fileType string) bool {
+	if fileType != "" {
+		ext := strings.ToLower(path.Ext(file.Path))
+		if ext != fileType && !(fileType == "<none>" && ext == "") {
+			return false
+		}
 	}
+	return query == "" || historyWildcardMatch(query, strings.ToLower(file.Path)) ||
+		file.PreviousPath != "" && historyWildcardMatch(query, strings.ToLower(file.PreviousPath))
+}
+
+func historyMatchingFileCount(files []repository.CommitFile, query, fileType string) int {
+	if query == "" && fileType == "" {
+		return len(files)
+	}
+	count := 0
+	for _, file := range files {
+		if historyFileMatches(file, query, fileType) {
+			count++
+		}
+	}
+	return count
+}
+
+func (a *app) syncProfessionalHistoryFileRows(state commitDetailViewState, files []repository.CommitFile, fileType string) []fileTreeRow {
 	query := strings.ToLower(a.commitFileQueryForState(state))
+	if fileType == "" && query == "" {
+		return a.syncFileTreeRows(state.scope, files, *state.fileRows, state.selectedFileRow, state.selectedFile)
+	}
 	visible := make([]int, 0, len(files))
 	for i, file := range files {
-		if (strings.ToLower(path.Ext(file.Path)) == fileType || (fileType == "<none>" && path.Ext(file.Path) == "")) && historyWildcardMatch(query, strings.ToLower(file.Path+"\n"+file.PreviousPath)) {
+		if historyFileMatches(file, query, fileType) {
 			visible = append(visible, i)
 		}
 	}
@@ -273,6 +285,9 @@ func (a *app) syncProfessionalHistoryFileRows(state commitDetailViewState, files
 	previous := *state.selectedFile
 	keepFileTreeRow(rows, a.pathsForFiles(files), func(source int) bool { return slices.Contains(visible, source) }, selectedFileTreeDirectory(*state.fileRows, *state.selectedFileRow), state.selectedFileRow, state.selectedFile)
 	if *state.selectedFile != previous {
+		// The row callback resolves its index against the published rows.
+		// Publish first so row zero cannot select the previous list's file.
+		*state.fileRows = rows
 		state.selectFileRow(*state.selectedFileRow)
 	}
 	return rows

@@ -263,6 +263,12 @@ func (a *app) browseCloneParent() {
 }
 
 func (a *app) beginClone() {
+	a.beginCloneWithProfessionalOptions(false, false)
+}
+
+// The professional form supplies its own per-invocation submodule choice;
+// classic cloning keeps its existing defaults and workflow.
+func (a *app) beginCloneWithProfessionalOptions(professional, recurseSubmodules bool) {
 	if !a.cloneOpen || a.state == stateCloning {
 		return
 	}
@@ -275,7 +281,8 @@ func (a *app) beginClone() {
 	options, err := repository.NormalizeCloneOptions(repository.CloneOptions{
 		URL: a.cloneURL, Destination: a.cloneDestination, Branch: a.cloneBranch,
 		Mode: a.cloneMode(), Depth: depth, SingleBranch: a.cloneSingleBranch, SparsePaths: sparse,
-		ColocateJJ: a.cloneJJ && !a.settings.DisableJJ,
+		ColocateJJ:        a.cloneJJ && !a.settings.DisableJJ,
+		RecurseSubmodules: professional && recurseSubmodules && a.cloneMode() == repository.CloneFull && len(sparse) == 0,
 	})
 	if err != nil {
 		a.cloneError = cloneErrorMessage(err)
@@ -291,7 +298,18 @@ func (a *app) beginClone() {
 	generation := a.cloneGeneration
 	repositoryGeneration := a.generation
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cancelClone = cancel
+	previousPath := a.path
+	preferencesDir := a.pathUserData
+	if professional {
+		a.path = options.Destination
+		a.cloneOutputOpen = true
+	}
+	a.cancelClone = func() {
+		cancel()
+		if professional && a.path == options.Destination {
+			a.path = previousPath
+		}
+	}
 	a.cloneOpen = false
 	a.cloneError = ""
 	a.cloneProgress = repository.CloneProgress{}
@@ -320,6 +338,9 @@ func (a *app) beginClone() {
 				return true
 			})
 		})
+		if err == nil && professional && ctx.Err() == nil {
+			saveProfessionalClonePreferences(preferencesDir, filepath.Dir(options.Destination))
+		}
 		var left os.FileInfo
 		if err != nil && created && ctx.Err() != nil {
 			// Git was stopped at once and could not tidy up after itself.
@@ -353,6 +374,9 @@ func (a *app) beginClone() {
 			if err != nil {
 				a.state = stateEmpty
 				a.cloneOpen = true
+				if professional && a.path == options.Destination {
+					a.path = previousPath
+				}
 				a.cloneError = cloneErrorMessage(err)
 				return true
 			}
@@ -360,6 +384,9 @@ func (a *app) beginClone() {
 			// single owner of snapshots, recents, tabs and progressive loading.
 			a.state = stateEmpty
 			a.path = options.Destination
+			if professional {
+				a.cloneParent = filepath.Dir(options.Destination)
+			}
 			a.beginOpen()
 			return true
 		})
@@ -569,7 +596,12 @@ func (a *app) cloneProgressView() {
 				s.Background(s.Palette.Accent.Alpha(0.16))).Children(func() {
 				ui.Icon(downloadIcon).Style(s.FontSize(30), s.TextColor(s.Palette.Accent))
 			})
-			ui.Text(tr("Cloning repository")).Style(s.FontSize(22), s.FontWeight(s.Bold))
+			ui.Text(live(func() string {
+				if a.path != "" && a.path == a.cloneDestination {
+					return trf("Cloning %s", filepath.Base(a.path))
+				}
+				return tr("Cloning repository")
+			})).Style(s.FontSize(22), s.FontWeight(s.Bold))
 			address := live(func() string { return repository.RedactSecrets(strings.TrimSpace(a.cloneURL)) })
 			ui.Text(address).Style(line).Tooltip(address)
 			destination := live(func() string { return a.cloneDestination })
@@ -609,7 +641,11 @@ func (a *app) cloneProgressView() {
 					}
 				}
 				ui.Show(live(func() bool { return a.cloneOutputOpen }), toggle("Hide Git output", false), toggle("Show Git output", true))
-				cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+				ui.Show(live(func() bool { return a.path != "" && a.path == a.cloneDestination }), func() {
+					cloneCancel(tr("Cancel Git task"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+				}, func() {
+					cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+				})
 			})
 			ui.Show(live(func() bool { return a.cloneOutputOpen }), a.cloneOutputView)
 		})

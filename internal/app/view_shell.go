@@ -1456,6 +1456,12 @@ func shortPath(path string) string {
 // a badge, shortened by shortPath when it is deep, with the whole path in a tooltip. A
 // click copies it and puts "Copied" in its place for half a second.
 func (a *app) repositoryPathView() {
+	a.repositoryPathViewLimited(0)
+}
+
+// A compact status strip can limit the chip itself while keeping its tooltip
+// and copy action available. Zero retains the classic layout's sizing.
+func (a *app) repositoryPathViewLimited(maxWidth float32) {
 	window := ui.Current()
 	copied := func() bool { return !a.pathCopiedAt.IsZero() }
 	copyPath := handler(func() {
@@ -1472,7 +1478,7 @@ func (a *app) repositoryPathView() {
 	ui.Show(liveBool(func() bool { return a.snapshot.Root != "" }), func() {
 		// The badge is built anew when the path stops or starts being shortened.
 		deep := func() bool { return shortPath(a.snapshot.Root) != a.snapshot.Root }
-		ui.DynamicOn(live(deep), func(shortened bool) { a.repositoryPathBadge(shortened, copied, copyPath) })
+		ui.DynamicOn(live(deep), func(shortened bool) { a.repositoryPathBadge(shortened, copied, copyPath, maxWidth) })
 	})
 }
 
@@ -1484,10 +1490,13 @@ func pathChipButton() ui.Element {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
 }
 
-// repositoryPathBadge is the badge itself. Only a shortened path has a tooltip:
-// one shown in full would only be said twice.
-func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func()) {
+// repositoryPathBadge keeps the full path available when it is shortened by
+// depth or truncated to fit the status bar.
+func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func(), maxWidth float32) {
 	button := pathChipButton().Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
+	if maxWidth > 0 {
+		button.Style(s.MaxWidth(maxWidth), s.Shrink(1))
+	}
 	if shortened {
 		// Only the path: with no title, the icon gives the tip its colour alone.
 		richTooltipFunc(button, tr("Repo path"), func() richTip {
@@ -1507,12 +1516,18 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 					return target
 				}))
 		})
-		ui.Text(live(func() string {
+		pathText := ui.Text(live(func() string {
 			if copied() {
 				return tr("Copied")
 			}
 			return shortPath(a.snapshot.Root)
 		})).Style(s.TextColor(s.Palette.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
+		if maxWidth > 0 {
+			pathText.Style(s.Ellipsis("…"))
+			if !shortened {
+				pathText.TooltipTruncated()
+			}
+		}
 		ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.Text))
 	})
 }

@@ -35,6 +35,10 @@ type CloneOptions struct {
 	Depth int
 	// SingleBranch fetches only the cloned branch's history.
 	SingleBranch bool
+	// RecurseSubmodules initializes and updates nested submodules during clone.
+	// The zero value leaves submodules uninitialized. With sparse checkout,
+	// Git initializes only submodules included in its initial checkout.
+	RecurseSubmodules bool
 	// SparsePaths, when present, checks out only these directories with
 	// cone-mode sparse checkout. Every other path stays in history only.
 	SparsePaths []string
@@ -65,6 +69,9 @@ const maxCloneDepth = 1 << 20
 // the URL and destination.
 func cloneArguments(options CloneOptions) []string {
 	args := []string{"clone", "--progress"}
+	if options.RecurseSubmodules {
+		args = append(args, "--recurse-submodules")
+	}
 	if options.Branch != "" {
 		args = append(args, "--branch", options.Branch)
 	}
@@ -338,9 +345,28 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 		return err
 	}
 	args := append(cloneArguments(options), "--", options.URL, options.Destination)
+	if options.RecurseSubmodules {
+		// Submodule URLs come from the cloned repository. Do not let user Git
+		// configuration enable local-file or external-helper transports for them.
+		args = append([]string{"-c", "protocol.file.allow=never", "-c", "protocol.ext.allow=never"}, args...)
+	}
 	command := exec.CommandContext(ctx, "git", args...)
 	// Progress is read by its English words.
 	command.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	if options.RecurseSubmodules {
+		// GIT_ALLOW_PROTOCOL takes precedence over protocol.*.allow. Preserve
+		// any existing allowlist while excluding the dangerous transports.
+		if allowed, ok := os.LookupEnv("GIT_ALLOW_PROTOCOL"); ok {
+			protocols := strings.Split(allowed, ":")
+			safe := make([]string, 0, len(protocols))
+			for _, protocol := range protocols {
+				if !strings.EqualFold(protocol, "file") && !strings.EqualFold(protocol, "ext") {
+					safe = append(safe, protocol)
+				}
+			}
+			command.Env = append(command.Env, "GIT_ALLOW_PROTOCOL="+strings.Join(safe, ":"))
+		}
+	}
 	if isWSLDir(options.Destination) {
 		command.Dir = filepath.VolumeName(options.Destination) + string(filepath.Separator)
 		routeWSLGit(command)

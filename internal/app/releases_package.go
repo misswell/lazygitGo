@@ -18,11 +18,11 @@ import (
 
 // latestReleaseAPI is where the newest published release is read from. It is a
 // variable so tests can point it at a local server.
-var latestReleaseAPI = "https://api.github.com/repos/misswell/lazygitGo/releases/latest"
+var latestReleaseAPI = "https://api.github.com/repos" + projectRepositoryPath + "/releases/latest"
 
 // releasesWebBase serves the release pages and assets. Unlike the API it has
 // no per-address request limit, so it answers when the API refuses.
-var releasesWebBase = "https://github.com/misswell/lazygitGo/releases"
+var releasesWebBase = projectRepositoryURL + "/releases"
 
 // packageRelease is a published release the running build is behind.
 type packageRelease struct {

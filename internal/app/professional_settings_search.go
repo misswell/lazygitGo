@@ -38,6 +38,10 @@ func professionalSettingsSearchOptions() []professionalSettingsSearchOption {
 	}
 	options = append(options,
 		professionalSettingsSearchOption{
+			option:   settingsSearchOption{page: professionalSettingsPageFileTools, label: "Diff and merge tools", hint: "File extension"},
+			category: settingsTabCategoryTools, pageTitle: "Tools",
+		},
+		professionalSettingsSearchOption{
 			option:   settingsSearchOption{page: professionalSettingsPageCommitTemplates, label: "Use commit templates", hint: "Initialize a new empty commit message from the applicable template."},
 			category: settingsTabCategoryCommitTemplates, pageTitle: "Commit templates",
 		},
@@ -101,6 +105,8 @@ func professionalSettingsSearchOptions() []professionalSettingsSearchOption {
 func professionalSettingsSearchKeywords(label string) string {
 	keywords := settingsSearchKeywords[label]
 	switch label {
+	case "Diff and merge tools":
+		keywords += " external diff merge suffix extension executable arguments " + tr("Diff tools") + " " + tr("Merge tools")
 	case "Git hosting settings":
 		keywords += " account accounts host hosting token keychain github gitlab bitbucket gitea gerrit provider"
 	case "Commit format check", "Commit message format":
@@ -147,7 +153,7 @@ func (a *app) professionalSettingsSearchMatches(query string) []professionalSett
 
 func professionalSettingsPageGlyph(option professionalSettingsSearchOption) *ui.SVG {
 	switch option.option.page {
-	case professionalSettingsPageAccount:
+	case professionalSettingsPageAccount, professionalSettingsPageFileTools:
 		return settingsIcon
 	case professionalSettingsPageCommitTemplates:
 		return commitIcon

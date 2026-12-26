@@ -65,33 +65,47 @@ func (a *app) professionalChangesView() {
 
 func (a *app) professionalChangesToolbar() {
 	busy := live(func() bool { return a.actionBusy || a.session == nil })
-	ui.Row().Label(tr("Changes toolbar")).Style(s.Width(s.Fill), s.Height(professionalChangesToolbarHeight),
+	toolbar := ui.Row().Label(tr("Changes toolbar")).Style(s.Width(s.Fill), s.Height(professionalChangesToolbarHeight),
 		s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Padding(0, 8),
-		s.Background(s.Palette.Background)).Children(func() {
-		ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-		ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
-		ui.Show(live(func() bool { return len(a.snapshot.Files) > 0 }), func() {
-			count := func() int { return len(a.snapshot.Files) }
-			pillBadge(live(func() string {
-				if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != count() {
-					return fmt.Sprintf("%d / %d", shown, count())
-				}
-				return fmt.Sprint(count())
-			})).Tooltip(live(func() string {
-				if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != count() {
-					return trf("%d of %d changed files match the search or filters", shown, count())
-				}
-				return trf("%d changed files", count())
-			}))
+		s.Background(s.Palette.Background))
+	size := toolbar.Size()
+	wide := func() bool { return size.Get().Width >= 980 }
+	toolbar.Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
+			ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+			ui.Show(live(func() bool {
+				return len(a.snapshot.Files) > 0 && (size.Get().Width >= 400 || strings.TrimSpace(a.fileSearch) == "")
+			}), func() {
+				count := func() int { return len(a.snapshot.Files) }
+				pillBadge(live(func() string {
+					if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != count() {
+						return fmt.Sprintf("%d / %d", shown, count())
+					}
+					return fmt.Sprint(count())
+				})).Tooltip(live(func() string {
+					if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != count() {
+						return trf("%d of %d changed files match the search or filters", shown, count())
+					}
+					return trf("%d changed files", count())
+				}))
+			})
+			a.fileMutationIndicator()
+			ui.Show(func() bool { return size.Get().Width >= 520 }, a.professionalChangeSortButton)
 		})
-		a.fileMutationIndicator()
+		ui.Show(wide, func() {
+			flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
+				func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false })
+			flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
+				func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true })
+		})
 		field := searchField(bind(&a.fileSearch))
 		field.Placeholder(tr("Search files"))
 		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).
 			Style(s.Width(190), s.MinWidth(80), s.Shrink(1))
 		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
 		a.changesFilterPopover()
-		a.changesHeaderActions(busy)
+		a.changesHeaderActions(busy, func() bool { return !wide() })
 	})
 }
 
@@ -343,6 +357,26 @@ func (a *app) professionalPendingSectionTitle() string {
 		return "Pending Changes"
 	}
 	return "Staged Changes"
+}
+
+// The section count already includes search and review filters, even when
+// folders are folded. Git's staged flags say nothing about this selection.
+func (a *app) professionalPendingMoveButton(fromPending bool, count func() int) {
+	ui.DynamicOn(live(a.changesNarrowed), func(filtered bool) {
+		label, tip, icon, move := "Stage all changes", "Add all files to pending commit", arrowDownIcon, a.stageAllShown
+		if filtered {
+			label, tip = "Stage matching changes", "Add matching files to pending commit"
+		}
+		if fromPending {
+			label, tip, icon, move = "Unstage all changes", "Remove all files from pending commit", arrowUpIcon, a.unstageAllShown
+			if filtered {
+				label, tip = "Unstage matching changes", "Remove matching files from pending commit"
+			}
+		}
+		a.flatActionButton(label, tip, icon, 14, 4, live(func() bool {
+			return a.actionBusy || !a.professionalPendingIndependent() || count() == 0
+		}), move)
+	})
 }
 
 func (a *app) professionalChangesSplit(window *ui.Context) {

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -29,8 +28,21 @@ const (
 )
 
 func (a *app) professionalPickerPage(home *professionalHomeState, topInset float32) {
+	ui.Watch(live(func() bool { return a.professionalCloneURLRequested }), func(requested, _ bool) {
+		if !requested {
+			return
+		}
+		a.professionalCloneURLRequested = false
+		if a.state == stateEmpty || a.state == stateError {
+			a.openProfessionalCloneURLManager(home)
+		}
+	})
 	ui.OnCleanup(safeEvent0(func() {
 		home.openBrowseSeq++
+		home.clonePrefsSeq++
+		if home.cloneTab.Peek() == professionalCloneGitHub {
+			a.clonePicker.stop()
+		}
 		if a.professionalHomeManagerOpen {
 			a.professionalHomeManagerOpen = false
 		}
@@ -96,22 +108,51 @@ func (a *app) professionalPickerPage(home *professionalHomeState, topInset float
 
 func (a *app) professionalHomeView(home *professionalHomeState, topInset float32) {
 	window := ui.Current()
-	ui.DynamicOn(live(func() bool { return window.Size().Get().Width >= 1080 }), func(wide bool) {
-		if wide {
+	ui.DynamicOn(live(func() int {
+		width := window.Size().Get().Width
+		if width >= 740 {
+			return 3
+		}
+		if width >= 540 {
+			return 2
+		}
+		return 1
+	}), func(columns int) {
+		if columns == 3 {
 			top := max(95-topInset, float32(0))
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, 50, 24, 50),
 				s.Gap(50), s.Align(s.Start)).Children(func() {
 				a.professionalHomeActions(home, false)
-				a.professionalHomeCenter(home, true)
-				a.professionalHomeRight(home, true)
+				centerWidth := func() float32 {
+					return min(professionalHomeCenterWidth, max(float32(260), window.Size().Get().Width-480))
+				}
+				a.professionalHomeCenter(home, true, centerWidth)
+				a.professionalHomeRight(home, true, func() float32 { return min(float32(220), window.Size().Get().Width-380-centerWidth()) })
+			})
+			return
+		}
+		if columns == 2 {
+			top := max(95-topInset, float32(0))
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(top, 24, 28, 24), s.Gap(24), s.Align(s.Start)).Children(func() {
+					a.professionalHomeActions(home, true)
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(28)).Children(func() {
+						width := func() float32 {
+							return min(professionalHomeCenterWidth, max(float32(0), window.Size().Get().Width-252))
+						}
+						a.professionalHomeCenter(home, false, width)
+						a.professionalHomeRight(home, false, width)
+					})
+				})
 			})
 			return
 		}
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(28, 24, 28, 24), s.Gap(28)).Children(func() {
 				a.professionalHomeActions(home, true)
-				a.professionalHomeCenter(home, false)
-				a.professionalHomeRight(home, false)
+				width := func() float32 { return min(professionalHomeCenterWidth, max(float32(0), window.Size().Get().Width-48)) }
+				a.professionalHomeCenter(home, false, width)
+				a.professionalHomeRight(home, false, width)
 			})
 		})
 	})
@@ -126,6 +167,7 @@ func (a *app) professionalHomeActions(home *professionalHomeState, compact bool)
 	column.Children(func() {
 		home.cloneButton = a.professionalHomeAction("Clone repository", "Clone repository", "Clone a remote repository",
 			downloadIcon, true, func() {
+				a.ensureProfessionalCloneParent()
 				a.openCloneForm()
 				a.openProfessionalManager(home, professionalManagerClone)
 			})
@@ -190,10 +232,10 @@ func (a *app) professionalHomeAction(label, accessible, tooltip string, icon *ui
 	return button
 }
 
-func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool) {
+func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, width func() float32) {
 	services := currentServices()
 	column := recordGroup(ui.Column().Key("professional-home-center")).Style(
-		s.Width(professionalHomeCenterWidth), s.NoShrink(true), s.Gap(14))
+		s.Dynamic(func() s.Attr { return s.Width(width()) }), s.NoShrink(true), s.Gap(14))
 	if wide {
 		column.Style(s.Height(s.Fill))
 	}
@@ -202,6 +244,10 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool) {
 		input.Label(tr("Search recent folders"))
 		input.Placeholder(tr("Search repositories (⌘K)"))
 		input.AutoFocus()
+		a.onKeyShortcut(input.Element, ui.Cmd|ui.Shift, ui.KeyO,
+			shortcut(professionalCloneShortcutID, cmdShortcutChord()+"+Shift+O", tr("Clone repository")),
+			func() bool { return a.professionalCloneShortcutAvailable(true) },
+			func() { a.requestProfessionalCloneURL(true) })
 		input.OnSubmit(handler(func() {
 			a.syncRecent()
 			a.syncProfessionalRecent(home)
@@ -215,9 +261,9 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool) {
 
 		ui.Row().Key("professional-home-tabs").Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center),
 			s.Gap(24)).Children(func() {
-			a.professionalHomeTab(home, "Recent", "Show recent repositories", professionalRecentRecent)
-			a.professionalHomeTab(home, "Favorites", "Show pinned repositories", professionalRecentFavorites)
-			a.professionalHomeTab(home, "All", "Show all repositories", professionalRecentAll)
+			a.professionalHomeTab(home, "Recent", "Show recent repositories", professionalRecentRecent, width)
+			a.professionalHomeTab(home, "Favorites", "Show pinned repositories", professionalRecentFavorites, width)
+			a.professionalHomeTab(home, "All", "Show all repositories", professionalRecentAll, width)
 		})
 
 		ui.DynamicOn(live(func() int {
@@ -335,7 +381,7 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool) {
 	})
 }
 
-func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip string, view int) {
+func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip string, view int, width func() float32) {
 	active := func() bool { return home.recentView.Peek() == view }
 	button := navButtonBase().Key("professional-home-tab-"+label).Label(tr(label)).Tooltip(tr(tooltip)).
 		Style(s.Height(24), s.Padding(0, 2), s.Align(s.Center), s.Justify(s.Center),
@@ -349,7 +395,7 @@ func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip st
 	button.Children(func() {
 		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 			ui.Text(tr(label)).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true))
-			ui.Box().Style(s.Width(100), s.Height(2), restyled(func(t *ui.Theme) s.Attr {
+			ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(min(float32(100), max(float32(0), (width()-60)/3))) }), s.Height(2), restyled(func(t *ui.Theme) s.Attr {
 				if active() {
 					return s.Background(t.Accent)
 				}
@@ -571,9 +617,9 @@ func (a *app) professionalCompactRecentActions(home *professionalHomeState, repo
 	return first
 }
 
-func (a *app) professionalHomeRight(home *professionalHomeState, wide bool) {
+func (a *app) professionalHomeRight(home *professionalHomeState, wide bool, width func() float32) {
 	column := recordGroup(ui.Column().Key("professional-home-links")).Style(
-		s.Width(220), s.NoShrink(true), s.Gap(4))
+		s.Dynamic(func() s.Attr { return s.Width(width()) }), s.NoShrink(true), s.Gap(4))
 	if wide {
 		column.Style(s.Height(s.Fill))
 	}
@@ -679,7 +725,7 @@ func (a *app) openProfessionalManager(home *professionalHomeState, section int) 
 	switch section {
 	case professionalManagerClone:
 		a.ensureProfessionalCloneState()
-		home.cloneTab.Set(professionalCloneGit)
+		a.startProfessionalCloneManager(home)
 	case professionalManagerOpen:
 		home.openView.Set(professionalOpenRecent)
 		home.recentView.Set(professionalRecentRecent)
@@ -690,10 +736,62 @@ func (a *app) openProfessionalManager(home *professionalHomeState, section int) 
 	redraw()
 }
 
-func (a *app) ensureProfessionalCloneState() {
-	if a.cloneParent == "" {
-		a.cloneParent, _ = os.UserHomeDir()
+// openProfessionalCloneURLManager enters the actual Git URL page without
+// starting the hosted-account picker. An existing clone draft stays intact.
+func (a *app) openProfessionalCloneURLManager(home *professionalHomeState) {
+	home.openBrowseSeq++
+	home.clonePrefsSeq++
+	if home.cloneTab.Peek() == professionalCloneGitHub {
+		a.clonePicker.stop()
 	}
+	if a.clonePicker.open {
+		a.closeClonePicker()
+	}
+	newDraft := !a.cloneOpen
+	if newDraft {
+		a.ensureProfessionalCloneParent()
+		a.openCloneForm()
+		home.cloneSubmodules.Set(true)
+	}
+	a.professionalHomeManagerOpen = true
+	home.managerSection.Set(professionalManagerClone)
+	home.cloneTab.Set(professionalCloneGit)
+	home.managerOpen.Set(true)
+	if newDraft {
+		a.updateProfessionalCloneDestination()
+		a.loadProfessionalCloneShortcutPreferences(home)
+	}
+	if home.cloneURLInput.Valid() {
+		home.cloneURLInput.Focus()
+	}
+	redraw()
+}
+
+func (a *app) loadProfessionalCloneShortcutPreferences(home *professionalHomeState) {
+	if a.pathUserData == "" {
+		return
+	}
+	sequence, generation, parent, directory := home.clonePrefsSeq, a.cloneGeneration, a.cloneParent, a.pathUserData
+	go func() {
+		defer a.recoverBackground()
+		prefs := loadProfessionalClonePreferences(directory)
+		a.update(func() {
+			if home.clonePrefsSeq != sequence || a.cloneGeneration != generation || !a.cloneOpen ||
+				!home.managerOpen.Peek() || home.managerSection.Peek() != professionalManagerClone ||
+				home.cloneTab.Peek() != professionalCloneGit || a.cloneParent != parent || a.cloneDestinationManual {
+				return
+			}
+			if prefs.Parent != "" {
+				a.cloneParent = prefs.Parent
+				a.updateProfessionalCloneDestination()
+				redraw()
+			}
+		})
+	}()
+}
+
+func (a *app) ensureProfessionalCloneState() {
+	a.ensureProfessionalCloneParent()
 	if a.cloneModeChoice == "" {
 		a.cloneModeChoice = tr(cloneModeLabels[repository.CloneFull])
 	}
@@ -702,6 +800,10 @@ func (a *app) ensureProfessionalCloneState() {
 
 func (a *app) closeProfessionalManager(home *professionalHomeState) {
 	home.openBrowseSeq++
+	home.clonePrefsSeq++
+	if home.cloneTab.Peek() == professionalCloneGitHub {
+		a.clonePicker.stop()
+	}
 	if a.clonePicker.open {
 		a.closeClonePicker()
 	}
@@ -720,8 +822,11 @@ func (a *app) closeProfessionalManager(home *professionalHomeState) {
 func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 	ui.Column().Key("professional-repository-manager").Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(professionalManagerHeaderHeight), s.NoShrink(true),
-			s.Padding(0, 22), s.Align(s.Center), s.Gap(10)).Children(func() {
+		// Native Tab wraps from the status group to Close in tree order.
+		// Give layoutKeys the full header and body as rows so its column-first
+		// ordering also places Close before the sidebar, not in the right column.
+		recordGroup(ui.Row()).Style(s.Width(s.Fill), s.Height(professionalManagerHeaderHeight), s.NoShrink(true),
+			s.Padding(0, 20), s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Text(tr("Repository manager")).Style(s.FontSize(16), s.FontWeight(s.Bold),
 				s.TextColor(s.Palette.Accent),
 				s.SingleLine(true), s.Grow(1), s.MinWidth(0))
@@ -730,11 +835,11 @@ func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 			})
 		})
 		ui.Divider()
-		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, 50, 22, 22),
+		recordGroup(ui.Row()).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, 20, 0, 0),
 			s.Align(s.Start)).Children(func() {
 			a.professionalManagerSidebar(home)
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.MaxWidth(professionalManagerMainMaxWidth),
-				s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(12, 0, 0, 20)).Children(func() {
 				a.professionalManagerContent(home)
 			})
 		})
@@ -743,10 +848,12 @@ func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 
 func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 	ui.Row().Key("professional-manager-sidebar").Style(
-		s.Width(2*professionalManagerSidebarWidth), s.Height(s.Fill), s.NoShrink(true),
+		s.Width(292), s.Height(s.Fill), s.NoShrink(true),
 		s.Align(s.Start)).Children(func() {
-		ui.Column().Style(s.Width(professionalManagerSidebarWidth), s.Height(s.Fill), s.Gap(8),
-			s.Align(s.Center)).Children(func() {
+		// Keep each column in its own keyboard group. Otherwise buttons at
+		// the same height (Open and Open…) share a single Tab stop.
+		recordGroup(ui.Column()).Style(s.Width(140), s.Height(s.Fill), s.Gap(6), s.Padding(13, 20, 0, 20),
+			s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 			a.professionalManagerSidebarButton("Clone", "Clone repository", downloadIcon,
 				func() bool { return home.managerSection.Peek() == professionalManagerClone }, true,
 				func() { a.selectProfessionalManagerSection(home, professionalManagerClone) })
@@ -758,10 +865,13 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 				func() { a.selectProfessionalManagerSection(home, professionalManagerNew) })
 		})
 		ui.DynamicOn(live(home.managerSection.Get), func(section int) {
-			ui.Column().Style(s.Width(professionalManagerSidebarWidth), s.Height(s.Fill), s.Gap(8),
-				s.Align(s.Center)).Children(func() {
+			recordGroup(ui.Column()).Style(s.Width(152), s.Height(s.Fill), s.Gap(6), s.Padding(13, 20, 0, 20),
+				s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 				switch section {
 				case professionalManagerClone:
+					a.professionalManagerSidebarButton("github.com", "Clone from GitHub",
+						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneGitHub }, true,
+						func() { a.selectProfessionalCloneTab(home, professionalCloneGitHub) })
 					a.professionalManagerSidebarButton("Hosted services", "Clone from a Git hosting account",
 						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneHosted }, true,
 						func() { a.selectProfessionalCloneTab(home, professionalCloneHosted) })
@@ -800,8 +910,8 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 func (a *app) professionalManagerSidebarButton(label, tooltip string, icon *ui.SVG, active func() bool, enabled bool, run func()) ui.Element {
 	button := navButtonBase().Key("professional-manager-"+label).Label(tr(label)).Tooltip(tr(tooltip)).
 		Checked(liveBool(active)).Disabled(!enabled).
-		Style(s.Width(professionalManagerButtonWidth), s.Height(professionalManagerButtonHeight),
-			s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(0),
+		Style(s.Width(s.Fill), s.Height(38),
+			s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(0),
 			cornerRadius(6), classicBevel(false),
 			restyled(func(t *ui.Theme) s.Attr {
 				if !enabled {
@@ -830,6 +940,10 @@ func (a *app) selectProfessionalManagerSection(home *professionalHomeState, sect
 		return
 	}
 	home.openBrowseSeq++
+	home.clonePrefsSeq++
+	if home.managerSection.Peek() == professionalManagerClone && home.cloneTab.Peek() == professionalCloneGitHub {
+		a.clonePicker.stop()
+	}
 	if section != professionalManagerClone && a.cloneOpen {
 		a.closeCloneForm()
 	}
@@ -837,6 +951,7 @@ func (a *app) selectProfessionalManagerSection(home *professionalHomeState, sect
 	switch section {
 	case professionalManagerClone:
 		a.ensureProfessionalCloneState()
+		a.startProfessionalCloneManager(home)
 	case professionalManagerOpen:
 		if home.openView.Peek() == professionalOpenPath {
 			home.openView.Set(professionalOpenRecent)
@@ -850,10 +965,17 @@ func (a *app) selectProfessionalManagerSection(home *professionalHomeState, sect
 }
 
 func (a *app) selectProfessionalCloneTab(home *professionalHomeState, tab int) {
+	home.clonePrefsSeq++
+	if home.cloneTab.Peek() == professionalCloneGitHub && tab != professionalCloneGitHub {
+		a.clonePicker.stop()
+	}
 	if tab != professionalCloneSVN {
 		a.ensureProfessionalCloneState()
 	}
 	home.cloneTab.Set(tab)
+	if tab == professionalCloneGitHub {
+		a.enterProfessionalGitHubClone(home)
+	}
 	redraw()
 }
 
@@ -898,6 +1020,8 @@ func (a *app) professionalManagerContent(home *professionalHomeState) {
 func (a *app) professionalManagerCloneView(home *professionalHomeState) {
 	ui.DynamicOn(live(home.cloneTab.Get), func(tab int) {
 		switch tab {
+		case professionalCloneGitHub:
+			a.professionalGitHubCloneView(home)
 		case professionalCloneHosted:
 			a.professionalCloneHostedView(home)
 		case professionalCloneSVN:
@@ -910,64 +1034,43 @@ func (a *app) professionalManagerCloneView(home *professionalHomeState) {
 
 func (a *app) professionalCloneGitView(home *professionalHomeState) {
 	a.ensureProfessionalCloneState()
-	submit := handler(a.beginClone)
+	submit := handler(func() { a.beginCloneWithProfessionalOptions(true, home.cloneSubmodules.Peek()) })
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(680), s.Gap(12), s.Padding(0, 0, 12, 0)).Children(func() {
-			ui.Text(tr("Clone repository")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.")).
-				Style(smallText(1), s.TextColor(s.Palette.TextMuted))
-			ui.Field(tr("Remote repository URL")+" *", func() {
-				input := textInput(bind(&a.cloneURL)).
-					Placeholder(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git"))
-				input.OnChange(handler(func() {
-					a.updateCloneDestination()
-					a.cloneFieldChanged()
-				}))
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 12, 0)).Children(func() {
+			ui.Text(tr("Repository URL")).Style(s.Height(18), s.FontSize(12))
+			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center)).Children(func() {
+				input := textInput(bind(&a.cloneURL)).Placeholder(tr("https://github.com/…"))
+				input.OnChange(handler(func() { a.updateProfessionalCloneDestination(); a.cloneFieldChanged() }))
 				input.OnSubmit(safeEvent0(submit))
 				input.AutoFocus()
-				recordedField(input.Element).Label(tr("Remote repository URL")).Style(s.Width(s.Fill))
+				recordedField(input.Element).Label(tr("Remote repository URL")).Tooltip(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git")).Style(s.Grow(1), s.MinWidth(0), s.Height(28))
 				home.cloneURLInput = input.Element
-			}).Error(live(func() string { return a.cloneURLError }))
-			ui.Row().Style(s.Align(s.End), s.Gap(8)).Children(func() {
-				navButton(tr("Choose account")).
-					Tooltip(tr("List the repositories of your GitHub, GitLab or Gitea account")).
-					OnClick(handler(func() {
-						a.ensureProfessionalCloneState()
-						if source := home.hostedSource.Peek(); source != "" {
-							a.clonePicker.source = source
-						}
-						a.openClonePicker()
-					}))
+				iconButton("Choose account", tr("Choose account"), chevronDownIcon, nil, func() {
+					if source := home.hostedSource.Peek(); source != "" {
+						a.clonePicker.source = source
+					}
+					a.openClonePicker()
+				}).Style(s.Width(28), s.Height(28))
 			})
-			ui.Field(tr("Local repository path")+" *", func() {
-				input := textInput(bind(&a.cloneDestination)).
-					Placeholder(tr("Parent folder / repository name"))
-				input.OnChange(handler(func() {
-					a.cloneDestinationManual = true
-					a.cloneFieldChanged()
-				}))
+			ui.Box().Style(s.Height(14))
+			ui.Text(tr("Local path")).Style(s.Height(18), s.FontSize(12))
+			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center), s.Gap(10)).Children(func() {
+				input := textInput(bind(&a.cloneDestination)).Placeholder(tr("Parent folder / repository name"))
+				input.OnChange(handler(func() { a.cloneDestinationManual = true; a.cloneFieldChanged() }))
 				input.OnSubmit(safeEvent0(submit))
-				recordedField(input.Element).Label(tr("Local repository path")).Style(s.Width(s.Fill))
-			}).Error(live(func() string { return a.cloneDestinationError }))
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-				navButton(tr("Choose")).
-					Tooltip(tr("Choose a parent folder; the repository name comes from the remote URL")).
-					OnClick(handler(a.browseCloneParent))
-				ui.Text(tr("The folder is created if it does not exist.")).
-					Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+				recordedField(input.Element).Label(tr("Local repository path")).Style(s.Grow(1), s.MinWidth(0), s.Height(28))
+				navButton(tr("Choose")).Style(s.Width(60), s.Height(28)).OnClick(handler(a.browseProfessionalCloneParent))
 			})
+			ui.Box().Style(s.Height(20))
+			navPrimaryButton(tr("OK")).Label(tr("Clone and open")).Style(s.Width(120), s.Height(25)).
+				Disabled(liveBool(func() bool { return strings.TrimSpace(a.cloneURL) == "" || strings.TrimSpace(a.cloneDestination) == "" })).OnClick(safeEvent0(submit))
+			ui.Box().Style(s.Height(8))
 			advanced := navButtonBase().Key("professional-clone-advanced").Label(tr("Advanced clone options")).
 				Tooltip(tr("Branch, shallow clone, sparse checkout and jj options")).
 				Checked(liveBool(func() bool { return home.cloneAdvanced.Get() })).
-				Style(s.Height(30), s.Padding(0, 10), s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(0),
-					cornerRadius(5), homeButtonHover(s.Palette.SurfaceHover))
-			advanced.Children(func() {
-				ui.Text(tr("Advanced clone options")).Style(s.FontSize(12))
-			})
-			advanced.OnClick(handler(func() {
-				home.cloneAdvanced.Set(!home.cloneAdvanced.Peek())
-				redraw()
-			}))
+				Style(s.Height(30), s.Padding(0, 10), s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(0), cornerRadius(5), homeButtonHover(s.Palette.SurfaceHover))
+			advanced.Children(func() { ui.Text(tr("Advanced clone options")).Style(s.FontSize(12)) })
+			advanced.OnClick(handler(func() { home.cloneAdvanced.Set(!home.cloneAdvanced.Peek()); redraw() }))
 			ui.Show(live(func() bool { return home.cloneAdvanced.Get() }), func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 					ui.Field(tr("Branch (optional)"), func() {
@@ -977,23 +1080,15 @@ func (a *app) professionalCloneGitView(home *professionalHomeState) {
 						recordedField(input.Element).Label(tr("Branch (optional)")).Style(s.Width(s.Fill))
 					}).Error(live(func() string { return a.cloneBranchError }))
 					a.cloneSpeedOptions()
+					recordedInput(ui.Checkbox(home.cloneSubmodules, tr("Clone submodules"))).Disabled(liveBool(func() bool {
+						return a.cloneMode() != repository.CloneFull || strings.TrimSpace(a.cloneSparse) != ""
+					}))
 				})
 			})
-			ui.Show(live(func() bool { return a.cloneError != "" }), func() {
-				ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(s.Palette.Danger.Alpha(0.1)),
-					s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.45)),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-					ui.Text(tr("Could not clone repository")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
-					ui.Text(live(func() string { return a.cloneError })).Style(smallText(1)).Selectable()
-				})
-			})
-			ui.Text(tr("Cancellation stops Git. ugitgo never deletes the destination folder.")).
-				Style(smallText(1), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-				navButton(tr("Cancel")).OnClick(handler(func() { a.closeProfessionalManager(home) }))
-				navPrimaryButton(tr("Clone and open")).
-					Tooltip(tr("Clone and open (Enter)")).
-					OnClick(safeEvent0(submit))
+			ui.Show(live(func() bool { return a.cloneURLError != "" || a.cloneDestinationError != "" || a.cloneError != "" }), func() {
+				ui.Text(live(func() string {
+					return strings.Join([]string{a.cloneURLError, a.cloneDestinationError, a.cloneError}, " ")
+				})).Style(smallText(1), s.TextColor(s.Palette.Danger)).Selectable()
 			})
 		})
 	})
@@ -1061,14 +1156,14 @@ func (a *app) professionalCloneHostedView(home *professionalHomeState) {
 					}))
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 						navButton(tr("Use URL (Git)")).OnClick(handler(func() {
-							home.cloneTab.Set(professionalCloneGit)
-							redraw()
+							a.updateProfessionalCloneDestination()
+							a.selectProfessionalCloneTab(home, professionalCloneGit)
 						}))
-						navPrimaryButton(tr("Clone and open")).OnClick(safeEvent0(handler(a.beginClone)))
+						navPrimaryButton(tr("Clone and open")).OnClick(handler(func() { a.beginCloneWithProfessionalOptions(true, home.cloneSubmodules.Peek()) }))
 					})
 				})
 			})
-			ui.Text(tr("No account credentials are shown here. Account tokens stay in the system credential store.")).
+			ui.Text(tr("GitHub CLI manages its own credentials. If the system credential store is unavailable, it may save a token in plain text.")).
 				Style(smallText(1), s.TextColor(s.Palette.TextMuted))
 		})
 	})

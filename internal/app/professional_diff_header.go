@@ -34,7 +34,8 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			a.changedFileHeader(change)
 			return
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+		metadata := a.professionalDiffMetadataState(change)
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(30), s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(changeStatusLetter(change)).Style(s.FontWeight(s.Bold),
 				themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -43,6 +44,7 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 					ui.Text(file.Path).Style(s.SingleLine(true)).Tooltip(file.Path)
 				})
 			})
+			professionalDiffMetadataEncoding(metadata)
 			// Pending selection is independent from the real Git index.
 			ui.DynamicOn(live(func() [2]bool {
 				if !a.professionalPendingIndependent() {
@@ -72,7 +74,7 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			a.expandDiffButton()
 		})
 		a.blameTabs(func() string { return file.Path })
-		a.keyboardBar("options", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(1), s.Wrap(true)), func() {
+		a.keyboardBar("options", ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(3), s.GapY(6), s.Wrap(true)), func() {
 			ui.Show(liveBool(func() bool {
 				current, ok := a.detailChange()
 				return a.diffEditAvailable(file.Path) || a.staleDiff() != nil && ok && diffEditable(current)
@@ -92,14 +94,19 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			flatIconButton("File history", "Show the history of this file", historyIcon, 14, 4,
 				liveBool(func() bool { return a.actionBusy || a.session == nil }), func() { a.findFileHistories(file.Path) })
 			a.professionalDiffMore(file)
-			ui.Row().Style(s.Align(s.Center), s.Gap(1), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
 				a.exportDiffButton()
 				a.fileActionsMenu(file)
 			})
 		})
-		// Encoding and side labels describe the diff below the two header rows.
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			a.professionalDiffMetadataView(change)
+		// The side labels belong to the split diff, not to an encoding-only row.
+		ui.Show(live(func() bool {
+			value := metadata.Get()
+			return a.diffSplit && (value.old.encoding != "" || value.new.encoding != "")
+		}), func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(10), s.GapY(4), s.Wrap(true)).Children(func() {
+				a.professionalDiffMetadataSides(metadata, change.staged)
+			})
 		})
 		if file.PreviousPath != "" {
 			ui.Text(trf("Renamed from %s", file.PreviousPath)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

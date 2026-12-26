@@ -124,7 +124,7 @@ func TestTrustedDebianAssetOnlyAcceptsTheFork(t *testing.T) {
 	valid := packageRelease{
 		Version:   version,
 		DebName:   name,
-		DebURL:    "https://github.com/misswell/lazygitGo/releases/download/v" + version + "/" + name,
+		DebURL:    "https://github.com/misswell/ugitgo/releases/download/v" + version + "/" + name,
 		DebDigest: digest,
 	}
 	if !trustedDebianAsset(valid) {
@@ -135,9 +135,39 @@ func TestTrustedDebianAssetOnlyAcceptsTheFork(t *testing.T) {
 	if trustedDebianAsset(upstream) {
 		t.Fatal("an upstream Debian asset was accepted")
 	}
+	oldFork := valid
+	oldFork.DebURL = "https://github.com/misswell/lazygitGo/releases/download/v" + version + "/" + name
+	if trustedDebianAsset(oldFork) {
+		t.Fatal("an asset from the old fork repository was accepted")
+	}
+	wrongHost := valid
+	wrongHost.DebURL = "https://github.com.example.org/misswell/ugitgo/releases/download/v" + version + "/" + name
+	if trustedDebianAsset(wrongHost) {
+		t.Fatal("an asset from a lookalike host was accepted")
+	}
+	insecure := valid
+	insecure.DebURL = "http://github.com/misswell/ugitgo/releases/download/v" + version + "/" + name
+	if trustedDebianAsset(insecure) {
+		t.Fatal("an insecure asset URL was accepted")
+	}
+	credentials := valid
+	credentials.DebURL = "https://user@github.com/misswell/ugitgo/releases/download/v" + version + "/" + name
+	if trustedDebianAsset(credentials) {
+		t.Fatal("an asset URL containing user information was accepted")
+	}
+	wrongDigest := valid
+	wrongDigest.DebDigest = "sha256:abcd"
+	if trustedDebianAsset(wrongDigest) {
+		t.Fatal("an asset without a valid SHA-256 digest was accepted")
+	}
+	wrongVersion := valid
+	wrongVersion.Version = "9.9.9"
+	if trustedDebianAsset(wrongVersion) {
+		t.Fatal("an asset with a mismatched version was accepted")
+	}
 	legacyName := valid
 	legacyName.DebName = "lazygitgo_" + version + "_" + runtime.GOARCH + ".deb"
-	legacyName.DebURL = "https://github.com/misswell/lazygitGo/releases/download/v" + version + "/" + legacyName.DebName
+	legacyName.DebURL = "https://github.com/misswell/ugitgo/releases/download/v" + version + "/" + legacyName.DebName
 	if trustedDebianAsset(legacyName) {
 		t.Fatal("a legacy-named Debian asset was accepted")
 	}

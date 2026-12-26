@@ -139,6 +139,11 @@ func TestProfessionalRailNavigationConfigurationOpensWorkspaceSettings(t *testin
 	}
 	clickProfessionalButton(t, h.tester, "Navigation configuration")
 	h.refresh()
+	if _, ok := h.tester.AccessByRole(ui.RoleDialog, "Navigation configuration"); !ok || h.app.settingsUI.open {
+		t.Fatal("navigation choices must open over the repository")
+	}
+	clickProfessionalButton(t, h.tester, "Workspace settings")
+	h.refresh()
 	if !h.app.settingsUI.open || h.app.settingsUI.page != settingsPageWorkspace {
 		t.Fatalf("navigation configuration opened settings=%v page=%d",
 			h.app.settingsUI.open, h.app.settingsUI.page)

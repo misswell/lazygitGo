@@ -9,7 +9,10 @@ import (
 	"github.com/egoist/mygo"
 )
 
-const projectRepositoryURL = "https://github.com/misswell/lazygitGo"
+const (
+	projectRepositoryPath = "/misswell/ugitgo"
+	projectRepositoryURL  = "https://github.com" + projectRepositoryPath
+)
 
 // updateCheckInterval is how often a running app looks for a new release on
 // its own. Releases are rare, so a few hours is prompt enough, and it keeps the

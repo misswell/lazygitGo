@@ -52,8 +52,15 @@ func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 			Branch:    branch,
 			Elsewhere: a.professionalBranchCheckedOutElsewhere(branch.Name),
 		}
-		if tip, ok := a.branchTips[branch.Name]; ok {
+		if tip, ok := a.branchTips[branch.Name]; ok && a.branchTipsSeq == a.snapshotSeq {
 			item.TipUnix = tip.Unix
+		}
+		// A filtered history need not start at HEAD. Only use a commit
+		// already in memory when its identity is known.
+		if item.TipUnix == 0 && branch.Head && a.snapshot.HeadHash != "" && len(a.snapshot.Commits) > 0 {
+			if commit := a.snapshot.Commits[0]; commit.Hash == a.snapshot.HeadHash {
+				item.TipUnix = commit.UnixTimestamp
+			}
 		}
 		if item.Elsewhere {
 			if worktree, ok := a.branchWorktree(branch.Name); ok {
@@ -207,7 +214,7 @@ func (a *app) activateProfessionalBranchSwitch(name string) {
 			break
 		}
 	}
-	if !found || branch.Head || branch.DetachedHead ||
+	if !found || branch.Head || branch.Name == a.professionalBranchSwitchHead() || branch.DetachedHead ||
 		a.professionalBranchCheckedOutElsewhere(branch.Name) {
 		return
 	}
@@ -265,11 +272,22 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 	panel.OverlayShortcut(0, ui.KeyDown, handler(func() { a.moveProfessionalBranchSwitch(1) }))
 	panel.OverlayShortcut(0, ui.KeyEnter, handler(a.activateSelectedProfessionalBranchSwitch))
 	panel.OverlayShortcut(0, ui.KeyEscape, handler(func() { a.closeProfessionalBranchSwitch(true) }))
-	ui.Watch(func() uint64 {
-		trackUI()
-		return a.snapshotSeq
-	}, func(_, _ uint64) {
-		if a.professionalBranchSwitch.open && a.ensureProfessionalBranchSwitchSelection(true) {
+	type tipState struct {
+		snapshot uint64
+		loading  bool
+	}
+	ui.Watch(live(func() tipState {
+		return tipState{a.snapshotSeq, a.branchTipsLoading}
+	}), func(now, previous tipState) {
+		if !a.professionalBranchSwitch.open {
+			return
+		}
+		// A refresh can land while the previous snapshot's read is in
+		// flight. Retry once it finishes, without looping on a failed read.
+		if !now.loading && (now.snapshot != previous.snapshot || previous.loading && a.branchTipsError == "") {
+			a.requestBranchTips(false)
+		}
+		if a.ensureProfessionalBranchSwitchSelection(true) {
 			redraw()
 		}
 	})

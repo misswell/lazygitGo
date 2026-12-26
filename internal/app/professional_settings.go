@@ -14,6 +14,7 @@ const (
 	professionalSettingsPageAccount = 100 + iota
 	professionalSettingsPageCommitTemplates
 	professionalSettingsPageKeyboard
+	professionalSettingsPageFileTools
 )
 
 const (
@@ -63,6 +64,7 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 	button := navButtonBase().Key("settings-tab-category-" + label).
 		Label(professionalSettingsCategoryTitle(category)).Tooltip(professionalSettingsCategoryTitle(category)).Checked(liveBool(selected))
 	button.Style(s.Width(width), s.Height(settingsTabOptionHeight), s.NoShrink(true),
+		s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }), s.Height(settingsAccountOptionHeight)),
 		s.Padding(0, 16), s.Align(s.Center), s.Justify(s.Start),
 		restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
@@ -78,20 +80,25 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 	})
 }
 
-func (a *app) professionalSettingsContentView(narrow bool) {
-	ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MaxWidth(settingsTabContentMaxWidth), s.MinWidth(0),
-		s.MinHeight(0)).Children(func() {
-		a.professionalSettingsHeader(narrow)
-		ui.Divider()
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 16, 0), s.Gap(12)).Children(func() {
-				ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" }), func(searching bool) {
-					if searching {
-						a.settingsTabSearchResults()
-						return
-					}
-					ui.DynamicOn(live(func() int { return a.settingsTab.category }), func(category int) {
-						a.settingsTabCategoryPage(category)
+func (a *app) professionalSettingsContentView(narrow bool, selectedHost *ui.Signal[string]) {
+	account := live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount })
+	ui.Row().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		ui.Show(account, func() { a.professionalSettingsAccountRail(selectedHost, narrow) })
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MaxWidth(settingsTabContentMaxWidth), s.MinWidth(0), s.MinHeight(0),
+			s.When(account, s.Padding(0, 20, 0, 20))).Children(func() {
+			a.professionalSettingsHeader(narrow)
+			ui.Divider()
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 16, 0), s.Gap(12),
+					s.When(account, s.Padding(12, 0, 16, 0))).Children(func() {
+					ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" }), func(searching bool) {
+						if searching {
+							a.settingsTabSearchResults()
+							return
+						}
+						ui.DynamicOn(live(func() int { return a.settingsTab.category }), func(category int) {
+							a.settingsTabCategoryPage(category, selectedHost)
+						})
 					})
 				})
 			})

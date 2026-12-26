@@ -92,3 +92,20 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 | 设置、定时任务或表格比较的作用域、窄窗和取消 | `TestProfessionalSettingsNavigationAndSearchInteraction`、`TestProfessionalSettingsPatternCancelKeepsRepositoryScope`、`TestParitySchedulePageScopeFormCancelDelete`、`TestParityScheduleLocalBareRemoteSafety`、`TestProfessionalScheduleListAndFormResponsive`、`TestParityTableComparePageRealFilesCompareExport`、`TestParityTableCompareInputLimits`、`TestParityTableCompareAsyncCancellationDropsStaleResult`、`TestProfessionalTableCompareOrderAndNarrowFields`。另核对独立标签、真实文件、取消与原文件不变 |
 
 运行时同时保留经典布局、分块暂存、工作树、SSH、容器、jj、编辑器、快捷键、钩子和恢复能力的既有回归。未配置的企业服务、TMR、SVN 和外部服务分别标记为未验证，不能用本地替身冒充服务验收。发布前仍须完成全量、跨平台适用项、正式包签名和公证等前述门禁，并区分构建、公证、上传、发布及下载验证。
+
+## 八、仓库改名、GitHub 克隆和紧凑窗口回归
+
+- 发布仓库为 [misswell/ugitgo](https://github.com/misswell/ugitgo)，仓库 ID 为 `1510188118`。核对 origin、主页、Release API 和下载校验。旧地址的 GitHub 重定向不能代替更新项目内链接。上游 Go 模块路径保持不变。
+- 以本机 UGit 5.56.0 Community 的可用页面为参照。隔离配置下，设置 → 账户 → 添加 Github 后，克隆的二级栏才显示 github.com。选择未登录的 github.com 后，先点登录，再确认是否用浏览器登录。取消应返回同一页。ugitgo 保留 GitHub CLI 和具名托管配置，未配置时也能从公开站点进入。不得把模拟身份测试记为真实 OAuth 授权。
+- 同一公开仓库实测记录见 [逐页对照](ugitgo-parity-CN.md)。每次发布前在两份独立目录复查 HTTPS 克隆结果。核对 `git remote get-url origin`、`git rev-parse HEAD`、分支及工作区。不要在用户工作目录测试取消、覆盖或清理。
+- 打包时先签名内嵌的 `libghostty-vt.dylib`，检查 Developer ID 和时间戳，再签外层 App。旧候选曾因该库缺少正式签名被 Apple 拒绝。App 和 DMG 均须取得对应候选自己的 Accepted 和装订验证。校验文件只写附件文件名，在独立下载目录运行 `shasum -a 256 -c`。
+
+| 触发条件 | 应有行为与自动化入口 | 仍需实机核验 |
+| --- | --- | --- |
+| 1024 × 660 首页与克隆表单 | 首页三栏，输入框与分隔线间保留留白。TestProfessionalHomeThreeColumnsAt1024AndResponsiveWidths、TestProfessionalManagerCompactColumnsAndCloneForm | 缩放、焦点环、长路径、窗口恢复 |
+| 从仓库或新标签按 ⌘⇧O | 直达 URL (Git)，编辑器、终端、自定义绑定优先。TestProfessionalCloneShortcut 系列 | 系统菜单与键盘分别触发 |
+| 选择 GitHub、取消授权、切换账号 | 已保存凭据不可用时不静默切换身份。登录与列仓库各自取消，清除过期回调。TestProfessionalGitHub 系列 | 空配置、登录成功、过期凭据、没有网络及受限账户 |
+| 克隆进度、子模块与目标目录 | 仅专业完整非稀疏克隆默认递归，可关闭。阻止危险传输，保留手改父目录，不覆盖非空目录。TestCloneRepositoryRecursiveSubmodulesAndUnsafeTransports、TestProfessionalClonePickerUsesEditedParent | 真实网络断连、取消、再次打开与恢复 |
+| 变更、冲突与历史 | 待提交不误改索引，搜索或折叠不阻止定位冲突，筛选后预览正确路径。TestProfessionalReview 系列 | 隔离仓库核对工作树、索引和提交范围 |
+| 目录树刷新、拖动和网格重排 | 已展开目录重新读取，窄窗调整后仍定位选中项。TestProfessionalWorkspaceTreeRefreshReadsExpandedLevels、TestProfessionalWorkspaceGridFollowsSelectionAcrossWidths | 高分屏和大目录滚动定位 |
+| 账户页添加与编辑 | 新建平台不改变已有仓库绑定，再次使用相同账户不解绑。TestProfessionalSettingsAccount 系列 | 保存后重启、账户切换、删除取消 |

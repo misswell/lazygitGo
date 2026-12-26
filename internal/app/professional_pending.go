@@ -15,6 +15,8 @@ import (
 // the selection to the HEAD and branch it was made on, so an external commit
 // or checkout cannot silently reuse stale choices.
 type professionalPendingState struct {
+	// Both lists share their presentation order, including in index mode.
+	listOrder        professionalChangeOrder
 	paths            map[string]bool
 	headHash         string
 	branch           string

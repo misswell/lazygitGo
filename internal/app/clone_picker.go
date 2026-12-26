@@ -72,6 +72,19 @@ func (a *app) loadClonePicker() {
 	picker.items, picker.err, picker.more, picker.loading = nil, "", false, true
 	serial := picker.serial
 	source := a.hostingSource(picker.source)
+	// The URL form's account dialog must use the same saved GitHub
+	// credentials as the github.com page, including on keychain failure.
+	professionalGitHub := a.professionalHomeManagerOpen && (!picker.open ||
+		source.account.Provider == hostingProviderGitHub && hostingHostname(source.account.URL) == "github.com")
+	if professionalGitHub {
+		var ok bool
+		source, ok = a.professionalGitHubSource(picker.source)
+		if !ok {
+			picker.loading = false
+			picker.err = tr("The selected GitHub account is no longer available.")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostingReadLimit)
 	picker.cancel = cancel
 	go func() {
@@ -86,7 +99,20 @@ func (a *app) loadClonePicker() {
 				return true
 			})
 		}
-		more, err := a.repositoriesOf(source).List(ctx, func(found []forge.HostedRepository) {
+		var host hostingRepositories
+		var err error
+		if professionalGitHub {
+			host, err = a.professionalGitHubRepositories(source)
+		} else {
+			host = a.repositoriesOf(source)
+		}
+		if err != nil {
+			publish(func(picker *clonePickerState) {
+				picker.loading, picker.cancel, picker.err = false, nil, safeError(err)
+			})
+			return
+		}
+		more, err := host.List(ctx, func(found []forge.HostedRepository) {
 			publish(func(picker *clonePickerState) {
 				// A new slice: the list on screen may still read the old one.
 				picker.items = append(picker.items[:len(picker.items):len(picker.items)], found...)
@@ -128,7 +154,11 @@ func (a *app) chooseHostedRepository(item forge.HostedRepository) {
 	a.closeClonePicker()
 	a.cloneURL = a.hostedAddress(item)
 	a.cloneBranch = ""
-	a.updateCloneDestination()
+	if a.professionalHomeManagerOpen {
+		a.updateProfessionalCloneDestination()
+	} else {
+		a.updateCloneDestination()
+	}
 	a.cloneFieldChanged()
 }
 
@@ -185,6 +215,10 @@ func (p *clonePickerState) summary() string {
 }
 
 func (a *app) clonePickerList() {
+	a.clonePickerListWithSelection(a.chooseHostedRepository)
+}
+
+func (a *app) clonePickerListWithSelection(choose func(forge.HostedRepository)) {
 	picker := &a.clonePicker
 	type shape struct {
 		problem string
@@ -211,13 +245,17 @@ func (a *app) clonePickerList() {
 			return
 		}
 		framedList(picker.matching, func(item forge.HostedRepository) string { return item.FullName },
-			clonePickerRowHeight, tr("Repositories"), a.clonePickerRow)
+			clonePickerRowHeight, tr("Repositories"), func(item forge.HostedRepository) ui.Element { return a.clonePickerRowWithSelection(item, choose) })
 	})
 }
 
 func (a *app) clonePickerRow(item forge.HostedRepository) ui.Element {
+	return a.clonePickerRowWithSelection(item, a.chooseHostedRepository)
+}
+
+func (a *app) clonePickerRowWithSelection(item forge.HostedRepository, choose func(forge.HostedRepository)) ui.Element {
 	row := navButtonBase().Key(item.FullName).Label(trf("Choose %s", item.FullName)).
-		OnClick(handler(func() { a.chooseHostedRepository(item) }))
+		OnClick(handler(func() { choose(item) }))
 	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(clonePickerRowHeight), s.Align(s.Center), s.Padding(0, 10), s.Gap(12))
 	return row.Children(func() {
 		icon := unlockIcon

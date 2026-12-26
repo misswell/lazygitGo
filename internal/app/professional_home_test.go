@@ -11,6 +11,7 @@ import (
 )
 
 func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
+	(&fakeHost{}).use(t)
 	pinned := nativePath("/work/pinned")
 	worktree := nativePath("/work/feature")
 	repo := nativePath("/work/repository")
@@ -147,7 +148,18 @@ func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if !a.cloneOpen || !tt.HasText("Remote repository URL") {
+	if !tt.HasText("github.com") {
+		t.Fatal("GitHub hosting entry is missing")
+	}
+	if err := tt.Click("URL (Git)"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if _, found := tt.Find("Remote repository URL"); !found {
+		t.Fatal("clone form lost the accessible URL label")
+	}
+	if !a.cloneOpen || !tt.HasText("Repository URL") {
 		t.Fatalf("Clone entry did not open the URL/account clone form: open=%v texts=%q", a.cloneOpen, tt.Texts())
 	}
 	if _, found := tt.Find("Choose account"); !found {

@@ -283,6 +283,7 @@ func (a *app) pageKeys(bind keyBinder) {
 		return
 	}
 	a.registerCustomCommandKeys(bind)
+	a.registerProfessionalCloneShortcut(bind)
 
 	if (a.workspaceTab == sectionCode || a.workspaceTab == sectionChanges) && a.state == stateReady {
 		bind(ui.Cmd|ui.Alt, ui.KeyC, shortcut("global/copy-line-reference", cmdShortcutChord()+"+Alt+C", tr(copyLineReferenceLabel)), func() {
@@ -377,7 +378,9 @@ func (a *app) pageKeys(bind keyBinder) {
 			bind(ui.Cmd, ui.KeyP, shortcut("code/quick-open", cmdShortcutChord()+"+P", tr("Search files")), a.focusCodeQuickOpen)
 		}
 		bind(ui.Cmd|ui.Shift, ui.KeyF, shortcut("code/search", cmdShortcutChord()+"+Shift+F", tr("Search files")), a.focusCodeSearch)
-		bind(ui.Cmd|ui.Shift, ui.KeyH, shortcut("code/replace", cmdShortcutChord()+"+Shift+H", tr("Search files")), a.focusCodeReplace)
+		if !a.professionalWorkspaceManagerKey() {
+			bind(ui.Cmd|ui.Shift, ui.KeyH, shortcut("code/replace", cmdShortcutChord()+"+Shift+H", tr("Search files")), a.focusCodeReplace)
+		}
 		bind(ui.Cmd, ui.KeyN, shortcut("code/new-file", cmdShortcutChord()+"+N", tr("New untitled file")), a.newUntitledCodeFile)
 		bind(ui.Cmd, ui.KeyW, shortcut("code/close-file", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
 			// An empty column has no tab to close, only itself.

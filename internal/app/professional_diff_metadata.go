@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -180,21 +181,41 @@ func professionalDiffReadMetadata(request professionalDiffMetadataRequest) profe
 	return result
 }
 
-func (a *app) professionalDiffMetadataView(change changeRow) {
+// Mirror readWorkingTreeDiff. Moving a file to Pending does not turn its
+// HEAD-to-worktree diff into an index diff.
+func (a *app) professionalDiffUsesIndex(staged bool) bool {
+	_, combined := a.session.(repository.WorkingTreeDiffSession)
+	return staged && !(combined && a.professionalPendingIndependent())
+}
+
+// One component owns one asynchronous metadata read. The title and the
+// side headings share its result so changing the layout cannot race two reads.
+func (a *app) professionalDiffMetadataState(change changeRow) *ui.Signal[professionalDiffMetadata] {
 	window := ui.Current()
-	ui.DynamicOn(live(func() professionalDiffMetadataRequest {
+	result := ui.NewSignal(professionalDiffMetadata{})
+	var cancel context.CancelFunc
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
+	ui.Watch(live(func() professionalDiffMetadataRequest {
 		if a.diffLoading || a.diffOptions.IgnoreWhitespace || a.diffState == nil || a.diffKey != change.file.Path+"\x00"+change.sideKey() {
 			return professionalDiffMetadataRequest{}
 		}
 		return professionalDiffMetadataRequest{patch: a.diffPatch, whole: a.diffWhole, root: a.snapshot.Root,
-			path: change.file.Path, staged: change.staged, remote: a.location.IsRemote()}
-	}), func(request professionalDiffMetadataRequest) {
+			path: change.file.Path, staged: a.professionalDiffUsesIndex(change.staged), remote: a.location.IsRemote()}
+	}), func(request, _ professionalDiffMetadataRequest) {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		result.Set(professionalDiffMetadata{})
 		if request.patch == "" && request.whole == "" {
 			return
 		}
-		result := ui.NewSignal(professionalDiffMetadata{})
-		ctx, cancel := context.WithCancel(context.Background())
-		ui.OnCleanup(cancel)
+		ctx, stop := context.WithCancel(context.Background())
+		cancel = stop
 		go func() {
 			metadata := professionalDiffReadMetadata(request)
 			if ctx.Err() != nil {
@@ -206,27 +227,42 @@ func (a *app) professionalDiffMetadataView(change changeRow) {
 				}
 			})
 		}()
+	})
+	return result
+}
+
+func professionalDiffMetadataEncoding(result *ui.Signal[professionalDiffMetadata]) {
+	ui.DynamicOn(result.Get, func(metadata professionalDiffMetadata) {
+		if metadata.new.encoding != "" {
+			ui.Text(metadata.new.encoding).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+		}
+	})
+}
+
+func (a *app) professionalDiffMetadataSides(result *ui.Signal[professionalDiffMetadata], staged bool) {
+	ui.Show(live(func() bool {
+		metadata := result.Get()
+		return a.diffSplit && (metadata.old.encoding != "" || metadata.new.encoding != "")
+	}), func() {
 		ui.DynamicOn(result.Get, func(metadata professionalDiffMetadata) {
-			if metadata.old.encoding == "" && metadata.new.encoding == "" {
-				return
-			}
 			ending := func(value string) string {
 				if value == "" {
 					return "—"
 				}
 				return tr(value)
 			}
-			if metadata.new.encoding != "" {
-				ui.Text(metadata.new.encoding).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(tr("Base version")+" "+ending(metadata.old.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			label := "Local changes"
+			if a.professionalDiffUsesIndex(staged) {
+				label = "Staged changes"
 			}
-			ui.Show(liveBool(func() bool { return a.diffSplit }), func() {
-				ui.Text(tr("Base version")+" "+ending(metadata.old.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-				label := "Local changes"
-				if request.staged {
-					label = "Staged changes"
-				}
-				ui.Text(tr(label)+" "+ending(metadata.new.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			})
+			ui.Text(tr(label)+" "+ending(metadata.new.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})
+}
+
+func (a *app) professionalDiffMetadataView(change changeRow) {
+	result := a.professionalDiffMetadataState(change)
+	professionalDiffMetadataEncoding(result)
+	a.professionalDiffMetadataSides(result, change.staged)
 }

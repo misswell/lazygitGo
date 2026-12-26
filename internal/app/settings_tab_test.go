@@ -125,6 +125,16 @@ func TestParitySettingsLayoutAndAdvancedReachability(t *testing.T) {
 	home := s.tabs[0]
 	page := parityOpenSettings(t, s, tt, home.app)
 
+	// Account has two aligned rails. Verify the regular single-rail geometry
+	// on a page that uses it, after actually leaving the account layout.
+	clickProfessionalButton(t, tt, tr("Advanced"))
+	finishFrames(tt)
+	if page.app.settingsTab.category != settingsTabCategoryAdvanced {
+		t.Fatal("Advanced did not open from Account")
+	}
+	if _, found := professionalControlInfo(tt, "github.com"); found {
+		t.Fatal("the account rail is still present in Advanced")
+	}
 	account := professionalButtonBounds(t, tt, tr("Account"))
 	git := professionalButtonBounds(t, tt, tr("Git"))
 	if absF(account.X-20) > 1.5 || absF(account.Y-65) > 1.5 ||

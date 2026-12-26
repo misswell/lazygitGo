@@ -101,6 +101,7 @@ func (a *app) professionalShellWorkspaceView() {
 	if a.syncProfessionalWorkspaceIdentity() {
 		a.professional.auxPanel = professionalAuxNone
 	}
+	a.syncProfessionalNavigation()
 	if a.workspaceTab == sectionCode && a.professionalWorkspace.active {
 		a.applyProfessionalWorkspaceTreeDefault()
 	}
@@ -110,6 +111,7 @@ func (a *app) professionalShellWorkspaceView() {
 		if !entering {
 			return
 		}
+		a.syncProfessionalNavigation()
 		a.applyProfessionalWorkspaceTreeDefault()
 		if a.professionalWorkspace.treeOpen {
 			a.ensureProfessionalWorkspaceTreeDir("")
@@ -131,10 +133,17 @@ func (a *app) professionalShellWorkspaceView() {
 				return a.professionalAuxSectionForView()
 			}), func(section int) {
 				if section == -2 {
-					ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-						a.professionalWorkspaceTreePane()
-						ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(a.professionalContentView)
-					})
+					preferred := &a.professionalWorkspace.treePreferredWidth
+					if *preferred <= 0 {
+						*preferred = professionalWorkspaceTreeWidth
+						if ui.Untrack(ui.Current().Size().Get).Width >= 1600 {
+							*preferred = professionalAuxWidthDefault
+						}
+					}
+					// Leave room for the compact path controls. The splitter
+					// clamps the rendered width without rewriting a user's drag.
+					paneSplitLimited(140, 420, preferred, false, false, 350, true,
+						a.professionalWorkspaceTreePane, a.professionalContentView)
 					return
 				}
 				if section >= 0 {
@@ -226,40 +235,8 @@ func (a *app) professionalRailView() {
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(t.Background), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Border))
 		})).Children(func() {
-		if a.sectionVisible(sectionCode) {
-			a.professionalRailButton("Directory tree", "Toggle directory tree", folderIcon,
-				func() bool { return a.professionalWorkspace.treeOpen }, nil, a.toggleParityDirectory)
-		}
-		if a.sectionVisible(sectionBranches) {
-			label := a.sectionLabel(sectionBranches)
-			a.professionalRailButton(label, label, branchesIcon,
-				func() bool { return a.professionalRailSelected(professionalAuxBranches) }, nil,
-				func() { a.toggleProfessionalAux(professionalAuxBranches) })
-		}
-		if a.sectionVisible(sectionTags) {
-			label := a.sectionLabel(sectionTags)
-			a.professionalRailButton(label, label, tagsIcon,
-				func() bool { return a.professionalRailSelected(professionalAuxTags) }, nil,
-				func() { a.toggleProfessionalAux(professionalAuxTags) })
-		}
-		if a.sectionVisible(sectionSubmodules) {
-			label := a.sectionLabel(sectionSubmodules)
-			a.professionalRailButton(label, label, submodulesIcon,
-				func() bool { return a.professionalRailSelected(professionalAuxSubmodules) }, nil,
-				func() { a.toggleProfessionalAux(professionalAuxSubmodules) })
-		}
-		searchDisabled := func() bool { return a.showFileSearch == nil && a.showCommandPalette == nil }
-		a.professionalRailButton("Search files", "Search files", searchIcon, nil, searchDisabled, func() {
-			if a.showFileSearch != nil {
-				a.showFileSearch()
-			} else if a.showCommandPalette != nil {
-				a.showCommandPalette()
-			}
-		})
-		a.professionalRailButton("Navigation configuration", "Navigation configuration", layoutIcon,
-			func() bool {
-				return a.settingsUI.open && a.settingsUI.page == settingsPageWorkspace
-			}, nil, func() { a.openSettingsSection(settingsPageWorkspace) })
+		ui.For(live(a.visibleProfessionalNavigation), func(id string) string { return id }, a.professionalNavigationButton)
+		a.professionalNavigationConfiguration()
 		ui.Box().Style(s.Grow(1), s.MinHeight(0))
 		a.professionalRailButton("Settings", "Settings", settingsIcon,
 			func() bool { return a.settingsUI.open }, nil, a.openSettings)
@@ -333,7 +310,10 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 	case professionalHeaderNarrow:
 		return professionalHeaderMetrics{density: density, repoWidth: 30, navWidth: 30, branchWidth: 30, compact: true, narrow: true}
 	case professionalHeaderCompact:
-		return professionalHeaderMetrics{density: density, repoWidth: min(float32(300), max(float32(120), width-500)), navWidth: 40, branchWidth: 30, compact: true, narrow: true}
+		if width >= 960 {
+			return professionalHeaderMetrics{density: density, repoWidth: min(float32(170), max(float32(120), width-860)), navWidth: 94, branchWidth: 110, compact: true}
+		}
+		return professionalHeaderMetrics{density: density, repoWidth: 120, navWidth: 40, branchWidth: 30, compact: true, narrow: true}
 	}
 	switch {
 	case width >= 1600:
@@ -408,12 +388,16 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		trackUI()
 		return selected != nil && selected()
 	}
-	showText := !m.compact && !m.narrow
+	showText := !m.narrow
 	height := professionalNavButtonHeight
+	gap := float32(6)
+	badgeMin, badgePadding := float32(18), float32(5)
 	if m.compact {
 		height = 28
+		gap = 4
+		badgeMin, badgePadding = 16, 4
 	}
-	button.Style(s.Width(m.navWidth), s.Height(height), s.NoShrink(true), s.Gap(6),
+	button.Style(s.Width(m.navWidth), s.Height(height), s.NoShrink(true), s.Gap(gap),
 		s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 		themed(func(t *ui.Theme) s.Attr {
 			radius := min(chromeRadius(t.Radius), 4)
@@ -432,7 +416,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 			return s.TextColor(s.Palette.TextMuted)
 		}))
 		if showText {
-			ui.Text(tr(label)).Style(s.SingleLine(true), s.FontSize(13), s.Dynamic(func() s.Attr {
+			ui.Text(tr(label)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontSize(13), s.Dynamic(func() s.Attr {
 				if isSelected() {
 					return s.TextColor(s.Palette.AccentText)
 				}
@@ -441,7 +425,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		}
 		if badge != nil && showText {
 			ui.Show(liveBool(func() bool { return badge() > 0 }), func() {
-				ui.Row().Style(s.MinWidth(18), s.Height(18), s.Padding(0, 5), cornerRadius(9), s.NoShrink(true),
+				ui.Row().Style(s.MinWidth(badgeMin), s.Height(18), s.Padding(0, badgePadding), cornerRadius(9), s.NoShrink(true),
 					s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
 						if isSelected() {
 							return s.Background(s.Palette.AccentText.Alpha(0.22))
@@ -482,7 +466,7 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
-	button.PopoverMenuButton(safeEvent(a.professionalRepositoryMenu))
+	a.professionalRepositoryPicker(button, h.root)
 	keepStopArrows(button)
 	button.Children(func() {
 		if m.narrow && m.repoWidth < 80 {
@@ -670,7 +654,7 @@ func (a *app) professionalFetchButton(m professionalHeaderMetrics) {
 			}
 			if missing {
 				button := professionalToolbarButton("Check for updates", "No remote", professionalNavButtonHeight)
-				button.Style(s.Width(professionalActionWidth(m, 30, 88, 134)), s.BorderWidth(0))
+				button.Style(s.Width(professionalActionWidth(m, 30, 124, 134)), s.BorderWidth(0))
 				button.Disabled(true)
 				button.Children(func() {
 					ui.Icon(fetchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
@@ -819,33 +803,6 @@ func (a *app) professionalCanOpenEditor() bool {
 		(!a.location.IsRemote() || effectiveEditorCommand(a.settings.EditorCommand) == builtInEditorCommand)
 }
 
-func (a *app) professionalRepositoryMenu(m *ui.Menu) {
-	h, _ := a.headerCheckout()
-	if name := repoName(h.root); name != "" {
-		m.Item(name).Checked(true).Disabled(true)
-	}
-	m.Separator()
-	if a.openHomeTab != nil {
-		m.Item(tr("Open folder")).OnClick(handler(a.openHomeTab))
-	}
-	shown := 0
-	for _, recent := range a.recentRepositories {
-		if shown >= 8 {
-			break
-		}
-		if recent.Path == "" || recent.Path == h.root {
-			continue
-		}
-		path := recent.Path
-		label := recent.displayName()
-		if label == "" {
-			label = repoName(path)
-		}
-		m.Item(label).OnClick(handler(func() { a.openRecent(path) }))
-		shown++
-	}
-}
-
 func (a *app) professionalBranchMenu(m *ui.Menu) {
 	h, _ := a.headerCheckout()
 	if h.branch != "" {
@@ -913,6 +870,9 @@ func (a *app) professionalHeaderMenu(m *ui.Menu) {
 	}
 	if a.headerActionVisible("palette") && a.showCommandPalette != nil {
 		add("Command Palette", false, a.showCommandPalette)
+	}
+	if a.showFileSearch != nil {
+		add("Search files", false, a.showFileSearch)
 	}
 	if a.headerActionVisible("refresh") {
 		add("Refresh", a.actionBusy, a.beginRefresh)
@@ -1079,7 +1039,7 @@ func (a *app) professionalStatusBar() {
 				Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 			ui.Text(currentAppVersion()).Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		})
-		a.repositoryPathView()
+		a.repositoryPathViewLimited(230)
 		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Show(liveBool(a.working), func() {
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
@@ -1105,7 +1065,7 @@ func (a *app) professionalStatusBar() {
 				})
 			})
 		})
-		buttons := ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(2)).Focusable()
+		buttons := ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(4)).Focusable()
 		a.keyboardPane("status", buttons).Children(func() {
 			shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
 			action := func(id string) func() bool {

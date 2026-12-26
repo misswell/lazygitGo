@@ -25,7 +25,7 @@ func TestProfessionalCompactWorkspaceTreeAndGrid(t *testing.T) {
 	workspace := professionalButtonBounds(t, h.tester, "Workspace")
 	grid := professionalButtonBounds(t, h.tester, "Grid view")
 	list := professionalButtonBounds(t, h.tester, "List view")
-	if header.H != 41 || repo.W != 300 || workspace.W != 40 || workspace.H != 28 {
+	if header.H != 41 || repo.W != 164 || workspace.W != 94 || workspace.H != 28 {
 		t.Fatalf("compact header=%+v repo=%+v workspace=%+v", header, repo, workspace)
 	}
 	if grid.W != 40 || list.W != 40 || grid.H != 30 || list.H != 30 || list.X <= grid.X {

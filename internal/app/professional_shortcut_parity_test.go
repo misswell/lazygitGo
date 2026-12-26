@@ -77,8 +77,16 @@ func TestProfessionalMacBranchShortcutsAskBeforeMutation(t *testing.T) {
 	}
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyH)
 	h.refresh()
-	if h.app.professionalAuxSectionForView() != sectionBranches {
-		t.Fatal("branch management was not opened")
+	if h.app.branchManager == nil || h.app.professionalAuxSectionForView() == sectionBranches {
+		t.Fatal("branch management must open independently of the drawer")
+	}
+	if _, ok := h.tester.AccessByRole(ui.RoleDialog, "Manage branches"); !ok {
+		t.Fatal("branch manager dialog missing")
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if h.app.branchManager != nil || h.app.workspaceTab != sectionChanges {
+		t.Fatal("Escape did not return to Changes")
 	}
 }
 
@@ -125,7 +133,7 @@ func TestProfessionalMacShortcutsRespectFocusAndOverrides(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyN, ui.KeyM, ui.KeyE, ui.KeyH, ui.KeyF} {
 		h.tester.Key(ui.Cmd|ui.Shift, key)
 		h.refresh()
-		if h.app.confirm != nil || h.app.showBranchForm || h.app.professionalAuxSectionForView() == sectionBranches || revealed {
+		if h.app.confirm != nil || h.app.showBranchForm || h.app.branchManager != nil || h.app.professionalAuxSectionForView() == sectionBranches || revealed {
 			t.Fatalf("shortcut %v intercepted text focus", key)
 		}
 		if !h.app.textFocused() || h.app.fileSearch != "one" {
@@ -199,7 +207,7 @@ func TestProfessionalMacBranchShortcutsRequireRepositoryAndBranch(t *testing.T) 
 	for _, key := range []ui.Key{ui.KeyN, ui.KeyM, ui.KeyE, ui.KeyH} {
 		h.tester.Key(ui.Cmd|ui.Shift, key)
 		h.refresh()
-		if h.app.showBranchForm || h.app.confirm != nil || h.app.professionalAuxSectionForView() == sectionBranches {
+		if h.app.showBranchForm || h.app.confirm != nil || h.app.branchManager != nil || h.app.professionalAuxSectionForView() == sectionBranches {
 			t.Fatalf("branch shortcut %v ran without a branch", key)
 		}
 	}

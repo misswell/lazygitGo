@@ -53,7 +53,7 @@ func debianInstallerAvailable() bool {
 func trustedDebianAsset(asset packageRelease) bool {
 	u, err := url.Parse(asset.DebURL)
 	return err == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil &&
-		u.Path == "/misswell/lazygitGo/releases/download/v"+asset.Version+"/"+asset.DebName &&
+		u.Path == projectRepositoryPath+"/releases/download/v"+asset.Version+"/"+asset.DebName &&
 		asset.DebName == "ugitgo_"+asset.Version+"_"+runtime.GOARCH+".deb" &&
 		debianSHA256(asset.DebDigest) != ""
 }

@@ -25,6 +25,15 @@ func (a *app) registerProfessionalMacParityKeys(bind keyBinder) {
 		})
 	}
 	cmd := cmdShortcutChord()
+	if a.professionalWorkspace.treeOpen || a.workspaceTab == sectionCode && a.professionalWorkspace.active {
+		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyT, "workspace/refresh-directory-tree", cmd+"+Shift+T", tr("Refresh files"), func() {
+			if a.professionalWorkspace.treeOpen {
+				a.refreshProfessionalWorkspaceTree()
+			} else if a.workspaceTab == sectionCode && a.professionalWorkspace.active && !a.professionalWorkspace.loading {
+				a.refreshProfessionalWorkspace()
+			}
+		})
+	}
 	if a.workspaceTab != sectionCode && a.snapshot.Root != "" && !a.location.IsRemote() {
 		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyF, "repository/reveal-in-file-manager", cmd+"+Shift+F", tr("Show in file manager"), func() {
 			if a.snapshot.Root != "" && !a.location.IsRemote() {
@@ -65,12 +74,8 @@ func (a *app) registerProfessionalMacParityKeys(bind keyBinder) {
 			}
 		})
 	}
-	if a.workspaceTab != sectionCode {
-		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyH, "branches/manage-command", cmd+"+Shift+H", tr("Manage branches"), func() {
-			if a.professionalShortcutBranchReady() && a.workspaceTab != sectionBranches && a.professionalAuxSectionForView() != sectionBranches {
-				a.toggleProfessionalAux(professionalAuxBranches)
-			}
-		})
+	if a.workspaceTab != sectionCode || a.professionalWorkspaceManagerKey() {
+		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyH, "branches/manage-command", cmd+"+Shift+H", tr("Manage branches"), a.openProfessionalBranchManager)
 	}
 	if !canChangeBranches || len(a.professionalShortcutBranchTargets()) == 0 {
 		return
@@ -81,6 +86,13 @@ func (a *app) registerProfessionalMacParityKeys(bind keyBinder) {
 	if a.branchCommandUsesDefaultKey("git/Branches/Rebase current onto this") {
 		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyE, "branches/rebase-choose-command", cmd+"+Shift+E", tr("Rebase onto this"), func() { a.professionalShortcutChooseBranch(true) })
 	}
+}
+
+// The Code section hosts both a directory browser and the editor. Only the
+// browser yields the editor's default Replace shortcut to branch management.
+func (a *app) professionalWorkspaceManagerKey() bool {
+	return runtime.GOOS == "darwin" && ui.Cmd != ui.Ctrl && a.professionalWorkspace.active &&
+		a.professionalShortcutBranchReady() && !a.textFocused() && a.branchCommandUsesDefaultKey("code/replace")
 }
 
 func (a *app) professionalShortcutBranchReady() bool {

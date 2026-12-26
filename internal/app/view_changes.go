@@ -211,13 +211,19 @@ func (a *app) changeRowsFrom(files []repository.File) []changeRow {
 	// Idle frames reuse the rows until one of their inputs changes. The review
 	// filter depends on state that is edited in place, so those frames build
 	// afresh.
-	if a.professionalPendingIndependent() && a.professionalPendingPruneForFiles(files) {
+	independent := a.professionalPendingIndependent()
+	if independent && a.professionalPendingPruneForFiles(files) {
 		a.changeRowsMemo = changeRowsMemo{}
+	}
+	order := changeOrderDefault
+	if !a.settings.ClassicLayout && !a.jjMode() {
+		order = a.professionalPending.listOrder
 	}
 	cacheable := !a.review.filter
 	var key changeRowsMemoKey
 	if cacheable {
 		key = changeRowsMemoKey{
+			order: order, independent: independent,
 			length: len(files), search: a.fileSearch, status: a.fileStatusFilter,
 			ignoreUntracked: a.ignoreUntracked, tree: a.fileTreeMode,
 			merge: a.mergeExpanded, staged: a.stagedExpanded, changes: a.changesExpanded,
@@ -233,6 +239,7 @@ func (a *app) changeRowsFrom(files []repository.File) []changeRow {
 		}
 	}
 	rows := a.buildChangeRowsFrom(files)
+	order.sortRows(rows)
 	if cacheable {
 		a.changeRowsMemo = changeRowsMemo{valid: true, key: key, rows: rows}
 	} else {
@@ -244,6 +251,8 @@ func (a *app) changeRowsFrom(files []repository.File) []changeRow {
 // changeRowsMemoKey names everything changeRowsFrom's rows are built from. The
 // files are identified by their backing array: a refresh publishes a new one.
 type changeRowsMemoKey struct {
+	order           professionalChangeOrder
+	independent     bool
 	first           *repository.File
 	length          int
 	search          string
@@ -1052,13 +1061,13 @@ func (a *app) changesHeader() {
 			}))
 		})
 		a.fileMutationIndicator()
-		a.changesHeaderActions(busy)
+		a.changesHeaderActions(busy, nil)
 	})
 }
 
 // changesHeaderActions are the buttons of the Changes title row. Its "⋯" menu
 // is always there, and takes in the buttons a narrow list has no room for.
-func (a *app) changesHeaderActions(busy func() bool) {
+func (a *app) changesHeaderActions(busy, showTreeToggle func() bool) {
 	stashBusy := func() bool { return a.actionBusy || len(a.snapshot.Files) == 0 }
 	patch := buttonAction("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", importIcon, 15, 5, 5, busy, a.beginPatchImport)
 	patch.show, patch.menu = a.canMutateGitWorkspace, nil // the menu has it already
@@ -1067,6 +1076,7 @@ func (a *app) changesHeaderActions(busy func() bool) {
 	headerActions([]headerAction{
 		refreshAction(a.repositoryRefresh("Refresh changes", "Read the changes again (F5)"), 1),
 		{
+			show: showTreeToggle,
 			rank: 4,
 			button: func() {
 				ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(tree bool) {
@@ -1101,6 +1111,10 @@ func (a *app) changesHeaderActions(busy func() bool) {
 }
 
 func (a *app) changesMoreMenu(menu *ui.Menu) {
+	if !a.settings.ClassicLayout && !a.jjMode() {
+		menu.Submenu(tr("Sort changed files"), a.professionalChangeSortMenu)
+		menu.Separator()
+	}
 	if a.canMutateGitWorkspace() {
 		menu.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).
 			Disabled(a.actionBusy || a.session == nil).OnClick(handler(a.confirmUndo))
@@ -1314,7 +1328,7 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			// The section's own actions make way for the batch's.
 			ui.Show(live(func() bool { return !a.changeBatchOf(staged).mode }), func() {
 				if staged {
-					a.stagedChangesActions()
+					a.stagedChangesActions(count)
 				} else {
 					a.workingTreeChangesActions(count)
 				}
@@ -1323,7 +1337,13 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 	})
 }
 
-func (a *app) stagedChangesActions() {
+func (a *app) stagedChangesActions(count func() int) {
+	if a.professionalPendingIndependent() {
+		// Stash staged changes targets the real index. Keep it in the Stash
+		// menu, away from the independent selection's move button.
+		a.professionalPendingMoveButton(true, count)
+		return
+	}
 	a.flatActionButton("Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
 		live(func() bool { return a.actionBusy || !hasStagedFiles(a.snapshot.Files) }), a.stashStagedChanges)
 	type presentation struct{ narrowed, recovery bool }
@@ -1363,6 +1383,10 @@ func (a *app) workingTreeChangesActions(count func() int) {
 		a.flatActionButton("Discard all changes", tip, undoIcon, 14, 4,
 			live(func() bool { return a.actionBusy || count() == 0 }), a.confirmDiscardAllChanges)
 	})
+	if a.professionalPendingIndependent() {
+		a.professionalPendingMoveButton(false, count)
+		return
+	}
 	ui.DynamicOn(live(func() bool {
 		_, narrowed := a.shownSectionFiles(false)
 		return narrowed

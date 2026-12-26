@@ -14,7 +14,7 @@ import (
 )
 
 func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
-	const fork = "https://github.com/misswell/lazygitGo"
+	const fork = "https://github.com/misswell/ugitgo"
 	data, err := os.ReadFile("../../mygo.json")
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 		t.Errorf("updates = %s; automatic installation must stay disabled until an independent key is configured", config.Updates)
 	}
 	if projectRepositoryURL != fork ||
-		latestReleaseAPI != "https://api.github.com/repos/misswell/lazygitGo/releases/latest" ||
+		latestReleaseAPI != "https://api.github.com/repos/misswell/ugitgo/releases/latest" ||
 		releasesWebBase != fork+"/releases" {
 		t.Fatalf("release endpoints = %q, %q, %q; want only the fork", projectRepositoryURL, latestReleaseAPI, releasesWebBase)
 	}
@@ -67,6 +67,29 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	}
 	if packageConfig.Homepage != fork {
 		t.Errorf("package homepage = %q, want %q", packageConfig.Homepage, fork)
+	}
+}
+
+func TestForkReadmeRepositoryLinks(t *testing.T) {
+	for _, name := range []string{"../../README.md", "../../README-CN.md"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		for _, want := range []string{
+			"https://github.com/misswell/ugitgo/releases",
+			"https://github.com/misswell/ugitgo/issues",
+			"git clone https://github.com/misswell/ugitgo.git\ncd ugitgo",
+			"https://github.com/FleetingEcho/lazygitGo",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s missing %q", name, want)
+			}
+		}
+		if strings.Contains(text, "misswell/lazygitGo") {
+			t.Errorf("%s still refers to the old fork repository", name)
+		}
 	}
 }
 

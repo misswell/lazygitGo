@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -30,6 +29,8 @@ const (
 	settingsTabOptionHeight      float32 = 37
 	settingsTabOptionGap         float32 = 7
 	settingsTabOptionStep        float32 = settingsTabOptionHeight + settingsTabOptionGap
+	settingsAccountOptionHeight  float32 = 36
+	settingsAccountTopPadding    float32 = 14
 	settingsTabContentGap        float32 = 21
 	settingsTabContentTopPadding float32 = 20
 	settingsTabContentMaxWidth   float32 = 960
@@ -61,10 +62,6 @@ var settingsTabAccountPages = []settingsTabSubpage{
 	{professionalSettingsPageAccount, "Git hosting settings"},
 }
 
-var settingsTabCommitTemplatePages = []settingsTabSubpage{
-	{professionalSettingsPageCommitTemplates, "Commit message format"},
-}
-
 var settingsTabKeyboardPages = []settingsTabSubpage{
 	{professionalSettingsPageKeyboard, "Shortcuts"},
 }
@@ -76,6 +73,7 @@ var settingsTabAppearancePages = []settingsTabSubpage{
 }
 
 var settingsTabToolPages = []settingsTabSubpage{
+	{professionalSettingsPageFileTools, "Diff and merge tools"},
 	{settingsPageWorkspace, "Workspace"},
 	{settingsPageEditor, "Editor"},
 	{settingsPageLSP, "LSP"},
@@ -109,6 +107,7 @@ type settingsTabState struct {
 	pages            [settingsTabCategoryCount]int
 	searchQuery      string
 	keybindingFilter string
+	fileTools        *fileToolActivity
 }
 
 func newSettingsTabState() *settingsTabState {
@@ -120,7 +119,7 @@ func newSettingsTabState() *settingsTabState {
 	state.pages[settingsTabCategoryGit] = settingsPageIdentities
 	state.pages[settingsTabCategorySSH] = settingsPageSSHProfiles
 	state.pages[settingsTabCategoryAppearance] = settingsPageAppearance
-	state.pages[settingsTabCategoryTools] = settingsPageWorkspace
+	state.pages[settingsTabCategoryTools] = professionalSettingsPageFileTools
 	state.pages[settingsTabCategoryCommitTemplates] = professionalSettingsPageCommitTemplates
 	state.pages[settingsTabCategoryKeyboard] = professionalSettingsPageKeyboard
 	state.pages[settingsTabCategoryAdvanced] = settingsPageEditor
@@ -134,6 +133,7 @@ func (state *settingsTabState) clone() *settingsTabState {
 	copy := *state
 	copy.returnTab = nil
 	copy.contextOrigin = nil
+	copy.fileTools = nil
 	return &copy
 }
 
@@ -152,7 +152,7 @@ func settingsTabPageForCategory(category int) int {
 	case settingsTabCategoryAppearance:
 		return settingsPageAppearance
 	case settingsTabCategoryTools:
-		return settingsPageWorkspace
+		return professionalSettingsPageFileTools
 	case settingsTabCategoryCommitTemplates:
 		return professionalSettingsPageCommitTemplates
 	case settingsTabCategoryKeyboard:
@@ -171,6 +171,8 @@ func settingsTabCategoryForPage(page int) int {
 		return settingsTabCategoryCommitTemplates
 	case professionalSettingsPageKeyboard:
 		return settingsTabCategoryKeyboard
+	case professionalSettingsPageFileTools:
+		return settingsTabCategoryTools
 	}
 	switch page {
 	case settingsPageIdentities, settingsPageHooks, settingsPageBehavior:
@@ -197,7 +199,7 @@ func settingsTabCategoryHasPage(category, page int) bool {
 	case settingsTabCategoryAppearance:
 		return page == settingsPageAppearance || page == settingsPageLayout || page == settingsPageTypography
 	case settingsTabCategoryTools:
-		return page == settingsPageWorkspace || page == settingsPageEditor || page == settingsPageCodeEditor ||
+		return page == professionalSettingsPageFileTools || page == settingsPageWorkspace || page == settingsPageEditor || page == settingsPageCodeEditor ||
 			page == settingsPageLSP || page == settingsPageCommands || page == settingsPageCache ||
 			page == settingsPageUpdates
 	case settingsTabCategoryCommitTemplates:
@@ -497,18 +499,23 @@ func (a *app) settingsTabView(_ s.Attr) {
 		s.Background(s.Palette.Background))
 	a.overlaySettingsTabShortcuts(root)
 	window := ui.Current()
+	selectedHost := a.professionalSettingsAccountSelection()
 	root.Children(func() {
-		ui.DynamicOn(live(func() bool {
-			return window.Size().Get().Width < professionalSettingsCompactWidth
-		}), func(narrow bool) {
+		ui.DynamicOn(live(func() [2]bool {
+			width := window.Size().Get().Width
+			return [2]bool{width < professionalSettingsCompactWidth, width < 700}
+		}), func(size [2]bool) {
+			narrow := size[0]
 			gap := settingsTabContentGap
 			if narrow {
 				gap = professionalSettingsNarrowGap
 			}
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
-				s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(gap)).Children(func() {
+				s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(gap),
+				s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }),
+					s.Padding(settingsAccountTopPadding, 0, 0, 0), s.Gap(0))).Children(func() {
 				a.professionalSettingsRailView(narrow)
-				a.professionalSettingsContentView(narrow)
+				a.professionalSettingsContentView(narrow, selectedHost)
 			})
 		})
 	})
@@ -583,20 +590,16 @@ func (a *app) selectSettingsTabPage(page int) {
 	}
 }
 
-func (a *app) settingsTabContentView() {
-	a.professionalSettingsContentView(false)
-}
-
 // settingsTabSearchInput keeps the search field at the start of the content
 // column while leaving the classic settings overlay header unchanged.
 func (a *app) settingsTabSearchInput() {
 	a.professionalSettingsSearchInput(false)
 }
 
-func (a *app) settingsTabCategoryPage(category int) {
+func (a *app) settingsTabCategoryPage(category int, selectedHost *ui.Signal[string]) {
 	switch category {
 	case settingsTabCategoryAccount:
-		a.professionalSettingsSubpagePage(settingsTabAccountPages, a.settingsTabAccountPage)
+		a.professionalSettingsAccountDetails(selectedHost)
 	case settingsTabCategoryGit:
 		a.settingsTabLinkedPage(settingsTabGitPages)
 	case settingsTabCategorySSH:
@@ -606,13 +609,11 @@ func (a *app) settingsTabCategoryPage(category int) {
 	case settingsTabCategoryTools:
 		a.settingsTabLinkedPage(settingsTabToolPages)
 	case settingsTabCategoryCommitTemplates:
-		a.professionalSettingsSubpagePage(settingsTabCommitTemplatePages, a.settingsTabCommitTemplatesPage)
+		a.settingsTabCommitTemplatesPage()
 	case settingsTabCategoryKeyboard:
 		a.professionalSettingsSubpagePage(settingsTabKeyboardPages, a.settingsTabKeyboardPage)
 	case settingsTabCategoryAdvanced:
 		a.settingsTabLinkedPage(settingsTabAdvancedPages)
-	default:
-		a.professionalSettingsSubpagePage(settingsTabAccountPages, a.settingsTabAccountPage)
 	}
 }
 
@@ -635,78 +636,10 @@ func (a *app) settingsTabLinkedPage(items []settingsTabSubpage) {
 				}
 			})
 			ui.Divider()
-			a.settingsPage(page)
-		})
-	})
-}
-
-func (a *app) settingsTabAccountPage() {
-	settingsSection(func() {
-		settingsGroup(settingsIcon, "Account", "Git hosting settings", func() {
-			iconTextButton("Add Git host", "Add a Git host", plusIcon, false, a.openHostingAccess)
-		})
-		ui.DynamicOn(live(func() string {
-			var key strings.Builder
-			for _, account := range a.settings.HostingAccounts {
-				fmt.Fprint(&key, account.ID, "\x00", account.Name, "\x00", account.Provider, "\x00",
-					account.URL, "\x00", account.Project, "\x00")
-			}
-			return key.String()
-		}), func(string) {
-			accounts := a.settings.HostingAccounts
-			if len(accounts) == 0 {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(24), s.Align(s.Center),
-					s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-					s.BorderStyle(s.Dashed), themed(func(t *ui.Theme) s.Attr {
-						return s.Radius(chromeRadius(t.Radius + 5))
-					})).Children(func() {
-					ui.Icon(settingsIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
-					ui.Text(tr("No Git hosts yet")).Style(s.FontWeight(s.Bold))
-					ui.Text(tr("Add a GitHub or GitLab host and keep its token in the system keychain.")).
-						Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-				})
-				return
-			}
-			providers := []string{
-				hostingProviderGitHub, hostingProviderGitLab, hostingProviderBitbucket,
-				hostingProviderGitea, hostingProviderGerrit,
-			}
-			for _, provider := range providers {
-				var found []hostingAccount
-				for _, account := range accounts {
-					if strings.EqualFold(account.Provider, provider) {
-						found = append(found, account)
-					}
-				}
-				if len(found) == 0 {
-					continue
-				}
-				ui.Column().Style(s.Width(s.Fill), s.Gap(7)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Icon(hostingProviderIcon(hostingProviderName(provider))).
-							Style(s.FontSize(16), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-						ui.Text(hostingProviderName(provider)).Style(s.FontWeight(s.Bold))
-					})
-					for _, account := range found {
-						account := account
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(11, 12),
-							settingsCard(0.55, 3)).Children(func() {
-							settingsBadge(hostingProviderIcon(hostingProviderName(account.Provider)), 34, 17, 2, 0.12)
-							ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-								summary := hostingProviderName(account.Provider) + " · " + hostingHostname(account.URL)
-								if project := strings.TrimSpace(account.Project); project != "" {
-									summary += " · " + project
-								}
-								ui.Text(account.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-								ui.Text(summary).Tooltip(summary).
-									Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true), s.MinWidth(0))
-							})
-							navButton(tr("Git hosting settings")).
-								Label(tr("Git hosting settings") + " · " + account.Name).
-								OnClick(handler(a.openHostingAccess))
-						})
-					}
-				})
+			if page == professionalSettingsPageFileTools {
+				a.professionalFileToolsPage()
+			} else {
+				a.settingsPage(page)
 			}
 		})
 	})
@@ -718,9 +651,9 @@ func (a *app) settingsTabSSHPage() {
 
 func (a *app) settingsTabCommitTemplatesPage() {
 	settingsSection(func() {
+		a.professionalCommitTemplateSettings()
 		settingsGroup(commitIcon, "Commit message format",
 			"Warn when a summary does not match this repository's pattern. It never blocks a commit.")
-		a.professionalCommitTemplateSettings()
 		ui.DynamicOn(live(func() string { return a.remoteWebRepositoryKey() }), func(repositoryKey string) {
 			if repositoryKey == "" {
 				settingsNote(tr("Open a Git repository to begin"), 1)
@@ -772,6 +705,14 @@ func (a *app) settingsTabCommitTemplatesPage() {
 }
 
 func (a *app) settingsTabKeyboardPage() {
+	// Searching settings or navigating away removes the recorder. It must no
+	// longer own Escape or Cmd+W, even when the text filter is remembered.
+	ui.OnCleanup(func() {
+		if !a.keybindingsOpen {
+			a.stopKeyRecording()
+			a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
+		}
+	})
 	settingsSection(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))

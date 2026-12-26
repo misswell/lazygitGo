@@ -167,7 +167,7 @@ func (a *app) historyViewPanePercent() (*float32, bool) {
 func (a *app) professionalHistoryQuickBar() {
 	host := ui.Row().Role(ui.RoleToolbar).Style(s.Width(s.Fill), s.Height(historyToolbarHeight),
 		s.MinHeight(historyToolbarHeight), s.MaxHeight(historyToolbarHeight),
-		s.MinWidth(0), s.NoWrap(true), s.Align(s.Center), s.Gap(4))
+		s.MinWidth(0), s.NoWrap(true), s.Align(s.Center), s.Gap(6))
 	size := host.Size()
 	host.Children(func() {
 		a.historyBranchScopeButton()

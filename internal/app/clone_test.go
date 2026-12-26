@@ -60,6 +60,7 @@ func cloneTestApp(t *testing.T, opener repositoryOpener) *harness {
 }
 
 func TestCloneFormSuccessUsesExistingOpenPipeline(t *testing.T) {
+	(&fakeHost{}).use(t)
 	options, destination := cloneOptionsFixture()
 	opener := &cloneTestOpener{
 		fakeOpener: fakeOpener{result: openResult{snapshot: repository.Snapshot{Root: destination, Branch: "topic"}}},
@@ -68,12 +69,18 @@ func TestCloneFormSuccessUsesExistingOpenPipeline(t *testing.T) {
 	h := cloneTestApp(t, opener)
 	h.tester.Click("Clone repository")
 	h.refresh()
+	if err := h.tester.Click("URL (Git)"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
 	if !h.app.cloneOpen {
 		t.Fatal("Home entry did not open the clone form")
 	}
 	h.app.cloneURL = options.URL
 	h.app.cloneDestination = options.Destination
 	h.app.cloneBranch = options.Branch
+	h.refresh()
+	options.RecurseSubmodules = true
 	if err := h.tester.Click("Clone and open"); err != nil {
 		t.Fatal(err)
 	}

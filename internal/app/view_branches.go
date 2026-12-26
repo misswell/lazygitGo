@@ -68,6 +68,7 @@ func (a *app) branchNames() []string {
 // branch it starts from are chosen together, and the new branch is checked
 // out. Escape and a press outside close it.
 func (a *app) branchFormModal() {
+	a.professionalBranchManagerModal()
 	closeForm := func() { a.showBranchForm = false }
 	a.actionDialog(func() bool { return a.confirm == nil && a.showBranchForm }, 500, "Create Branch", closeForm, func(_, _ ui.Element) {
 		a.dialogHeader(branchIcon, tr("Create Branch"), func() string { return tr("Start a new branch from a local branch.") },

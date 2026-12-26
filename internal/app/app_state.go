@@ -186,6 +186,8 @@ type app struct {
 	// professionalHomeManagerOpen suppresses the standalone clone modal while
 	// the Home repository manager owns the clone form.
 	professionalHomeManagerOpen bool
+	// professionalCloneURLRequested is consumed by the mounted Home page.
+	professionalCloneURLRequested bool
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -217,10 +219,11 @@ type app struct {
 	// openEditorTab opens a repository in a page of its own, on its editor.
 	openEditorTab func(path string)
 	// openEditorFile opens a file of another repository in its tab's editor.
-	openEditorFile func(repository, file string)
-	openHomeTab    func()
-	claimOpen      func(path string) bool
-	closeTab       func()
+	openEditorFile              func(repository, file string)
+	openHomeTab                 func()
+	openProfessionalCloneURLTab func()
+	claimOpen                   func(path string) bool
+	closeTab                    func()
 	// Legacy Overview requests open Timeline in the single Workbench tab.
 	// overview points at workbench.groups only while Timeline is selected.
 	openOverviewTab func(id string, intent overviewIntent)
@@ -778,6 +781,7 @@ type app struct {
 	branchRemoteList  listState
 	branchRemoteSel   int
 	branchLocalHeight float32
+	branchManager     *professionalBranchManager
 	// The Branches filter (view_branch_filter.go): its dialog, the filter in
 	// force, and the tips of the branches it filters by.
 	branchListFilterOpen    bool
